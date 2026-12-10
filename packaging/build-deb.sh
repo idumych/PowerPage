@@ -51,7 +51,11 @@ ln -s "/system/apps/$APP_NAME" "$PKG/usr/bin/$APP_CMD"
 STAGE="$BUILD/attrs"
 mkdir -p "$STAGE/system/apps"
 : > "$STAGE/system/apps/$APP_NAME"
-resattr -O -o "$STAGE/system/apps/$APP_NAME" "$RSRC"
+# Only the app's own resources (signature, types, icon) from $RDEF: all of
+# them (toolbar icons too) don't fit in the xattr space of one inode on
+# ext4 (setxattr failed with ENOSPC). The binary keeps every resource.
+rc -o "$BUILD/attrs.rsrc" "$ROOT/$RDEF"
+resattr -O -o "$STAGE/system/apps/$APP_NAME" "$BUILD/attrs.rsrc"
 # BEOS:TYPE as mimeset would set it: 'MIMS' (little-endian) + NUL-terminated value
 TYPE_HEX=534d494d$(printf '%s' application/x-vnd.Be-elfexecutable | od -A n -t x1 | tr -d ' \n')00
 python3 -c 'import os,sys; os.setxattr(sys.argv[1], "user.beos.BEOS:TYPE", bytes.fromhex(sys.argv[2]))' \
