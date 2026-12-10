@@ -494,8 +494,10 @@ DocumentView::_DocumentChanged(bool pagesMoved)
 				withText++;
 		}
 		BString text;
-		if (withText == 0)
-			text = B_TRANSLATE("No text: use OCR pages");
+		if (withText == 0) {
+			text = pp::OcrAvailable() ? B_TRANSLATE("No text: use OCR pages")
+				: B_TRANSLATE("No text");
+		}
 		else
 			text.SetToFormat(B_TRANSLATE("Text on %d of %d pages"), withText,
 				count);
@@ -533,9 +535,12 @@ DocumentView::_UpdateTextPane()
 		}
 		all << "\n";
 	}
-	if (words == 0) {
+	if (words == 0 && pp::OcrAvailable()) {
 		all.SetToFormat(B_TRANSLATE("Page %d has no text. Use \"OCR pages…\" "
 			"in the Document menu to recognise it."), (int)page + 1);
+	} else if (words == 0) {
+		all.SetToFormat(B_TRANSLATE("Page %d has no text. Text recognition "
+			"is not available in this build of PowerPage."), (int)page + 1);
 	}
 	fTextView->SetText(all.String());
 	fTextView->ScrollToOffset(0);
