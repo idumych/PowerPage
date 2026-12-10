@@ -630,6 +630,7 @@ DocumentView::_EndStraighten(bool apply)
 	fPageView->SetStraightenPreview(-1, NAN);
 	if (!fStraightenBar->IsHidden())
 		fStraightenBar->Hide();
+	_Report("");
 	if (apply && angle != 0) {
 		std::shared_ptr<pp::Document> document = fDocument;
 		_RunJob(NULL, kMsgStraightenApply, [=](pp::ProgressFunc) {

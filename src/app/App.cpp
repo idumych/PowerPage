@@ -61,11 +61,8 @@ App::ReadyToRun()
 void
 App::RefsReceived(BMessage* message)
 {
-	// the main window opens each in a tab (as kMsgOpen: Hokku's BWindow
-	// doesn't pass B_REFS_RECEIVED on to MessageReceived)
-	BMessage open(*message);
-	open.what = kMsgOpen;
-	fWindow->PostMessage(&open);
+	// the main window opens each in a tab
+	fWindow->PostMessage(message);
 }
 
 
