@@ -48,6 +48,10 @@ else
     ENGINE_CFLAGS := -I$(MUPDF_PREFIX)/include
     MUPDF_LIBS := -L$(MUPDF_PREFIX)/lib -lmupdf -lmupdf-third -ljpeg \
                   -lopenjp2 -lz
+    # a build with the system's harfbuzz and freetype (needed for the app
+    # on Cosmoe, whose pango otherwise finds MuPDF's own harfbuzz):
+    # MUPDF_EXTRA_LIBS="-lharfbuzz -lfreetype"
+    MUPDF_LIBS += $(MUPDF_EXTRA_LIBS)
   else ifeq ($(UNAME),Haiku)
     MUPDF_LIBS := -lmupdf
   else ifeq ($(shell pkg-config --exists mupdf 2>/dev/null && echo yes),yes)
