@@ -70,7 +70,11 @@ else
   # liblept before; pkg-config knows which). OCR=no, or no Tesseract 4 or
   # later (HaikuPorts has 3.05), builds without text recognition and
   # orientation detection; deskew needs only Leptonica.
-  OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,no)
+  # Without pkg-config (a stock Haiku), Tesseract's version.h decides.
+  TESS_MAJOR = $(shell cat /boot/system/develop/headers/tesseract/version.h \
+                 /boot/system/non-packaged/develop/headers/tesseract/version.h \
+                 2>/dev/null | sed -n 's/^\#define TESSERACT_MAJOR_VERSION  *//p' | head -1)
+  OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,$(if $(filter-out 0 1 2 3,$(TESS_MAJOR)),yes,no))
   LEPT_LIBS := $(or $(shell pkg-config --libs lept 2>/dev/null),-lleptonica)
   ifeq ($(OCR),yes)
     OCR_LIBS := $(or $(shell pkg-config --libs tesseract 2>/dev/null),-ltesseract) $(LEPT_LIBS)
