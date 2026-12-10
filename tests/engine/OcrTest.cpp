@@ -145,11 +145,34 @@ ContentStreams(Document& document, int page)
 }
 
 
+// Without OCR (a build without Tesseract 4+, or no tessdata) the OCR tests
+// only check that it says so.
+bool
+NoOcr(const char* test)
+{
+	if (OcrAvailable())
+		return false;
+	printf("      %s: no text recognition here, checking it says so\n", test);
+	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
+	if (document) {
+		OcrPageResult result;
+		CHECK_EQ(OcrPage(*document, 0, OcrOptions(), nullptr, &result).Code(),
+			kStatusOcrUnavailable);
+		OrientationResult orientation;
+		CHECK_EQ(DetectOrientation(*document, 0, &orientation).Code(),
+			kStatusOcrUnavailable);
+	}
+	return true;
+}
+
+
 }	// namespace
 
 
 TEST(OcrTessdata)
 {
+	if (NoOcr("OcrTessdata"))
+		return;
 	CHECK(OcrAvailable());
 	std::string dir = DefaultTessdataDir();
 	CHECK(!dir.empty());
@@ -166,6 +189,8 @@ TEST(OcrTessdata)
 
 TEST(OcrCleanScan)
 {
+	if (NoOcr("OcrCleanScan"))
+		return;
 	std::string path = fixtures::Copy("clean.pdf", "ocr-clean.pdf");
 	auto document = fixtures::Open(path);
 	if (!document)
@@ -287,6 +312,8 @@ TEST(OcrCleanScan)
 
 TEST(OcrSkipsBornDigital)
 {
+	if (NoOcr("OcrSkipsBornDigital"))
+		return;
 	auto document = fixtures::Open(fixtures::Path("text.pdf"));
 	if (!document)
 		return;
@@ -299,6 +326,8 @@ TEST(OcrSkipsBornDigital)
 
 TEST(OcrOptionsChecked)
 {
+	if (NoOcr("OcrOptionsChecked"))
+		return;
 	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
 	if (!document)
 		return;
@@ -322,6 +351,8 @@ TEST(OcrOptionsChecked)
 
 TEST(OcrCancel)
 {
+	if (NoOcr("OcrCancel"))
+		return;
 	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
 	if (!document)
 		return;
@@ -346,6 +377,8 @@ TEST(OcrCancel)
 
 TEST(OrientationDetected)
 {
+	if (NoOcr("OrientationDetected"))
+		return;
 	auto document = fixtures::Open(fixtures::Path("orient.pdf"));
 	if (!document)
 		return;
@@ -505,12 +538,14 @@ TEST(AutoStraightenScan)
 				r.skipped ? " (skipped)" : "");
 		CHECK(std::fabs(results[0].skewApplied - 3.5f) <= 0.2f);
 		CHECK(std::fabs(results[1].skewApplied + 2.0f) <= 0.2f);
-		CHECK_EQ(results[2].rotationApplied, 180);
+		CHECK_EQ(results[2].rotationApplied, OcrAvailable() ? 180 : 0);
 		CHECK_EQ(results[3].rotationApplied, 0);
 		CHECK(results[3].skewApplied == 0);
 	}
 
 	// Then OCR reads the straightened pages.
+	if (!OcrAvailable())
+		return;
 	OcrOptions options;
 	std::vector<OcrPageResult> ocr;
 	CHECK(OcrDocument(*document, {0, 2}, options, nullptr, &ocr).Ok());
@@ -527,6 +562,8 @@ TEST(AutoStraightenScan)
 
 TEST(OcrStraightenFirst)
 {
+	if (NoOcr("OcrStraightenFirst"))
+		return;
 	auto document = fixtures::Open(fixtures::Path("skew.pdf"));
 	if (!document)
 		return;
@@ -549,6 +586,8 @@ TEST(OcrStraightenFirst)
 
 TEST(RenderWhileRecognising)
 {
+	if (NoOcr("RenderWhileRecognising"))
+		return;
 	// The UI renders while OCR runs on its own thread.
 	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
 	if (!document)

@@ -44,31 +44,39 @@ else
   # (static, with the system's libjpeg, OpenJPEG and zlib); Haiku's package
   # is a shared libmupdf; Debian trixie ships a shared one with mupdf.pc;
   # Ubuntu 24.04 a static one whose mupdf.pc leaves out harfbuzz.
+  # A static MuPDF's symbols (and whatever it bundles) stay out of the
+  # program's dynamic symbol table, which --export-dynamic (Cosmoe) would
+  # otherwise fill: shared libraries must find their own copies.
+  MUPDF_HIDE := -Wl,--exclude-libs,libmupdf.a:libmupdf-third.a
   ifneq ($(MUPDF_PREFIX),)
     ENGINE_CFLAGS := -I$(MUPDF_PREFIX)/include
-    MUPDF_LIBS := -L$(MUPDF_PREFIX)/lib -lmupdf -lmupdf-third -ljpeg \
-                  -lopenjp2 -lz
-    # a build with the system's harfbuzz and freetype (needed for the app
-    # on Cosmoe, whose pango otherwise finds MuPDF's own harfbuzz):
-    # MUPDF_EXTRA_LIBS="-lharfbuzz -lfreetype"
-    MUPDF_LIBS += $(MUPDF_EXTRA_LIBS)
+    # The system libraries it was built with (lib/mupdf-system-libs);
+    # MUPDF_EXTRA_LIBS for a MuPDF built some other way.
+    MUPDF_LIBS := -L$(MUPDF_PREFIX)/lib -lmupdf -lmupdf-third \
+                  $(or $(shell cat $(MUPDF_PREFIX)/lib/mupdf-system-libs 2>/dev/null),-ljpeg -lopenjp2 -lz) \
+                  $(MUPDF_EXTRA_LIBS) $(MUPDF_HIDE)
   else ifeq ($(UNAME),Haiku)
     MUPDF_LIBS := -lmupdf
   else ifeq ($(shell pkg-config --exists mupdf 2>/dev/null && echo yes),yes)
     ENGINE_CFLAGS := $(shell pkg-config --cflags mupdf)
     MUPDF_LIBS := $(shell pkg-config --static --libs mupdf)
     ifneq ($(wildcard /usr/lib/libmupdf-third.a),)
-      MUPDF_LIBS += -lharfbuzz -lfreetype
+      MUPDF_LIBS += -lharfbuzz -lfreetype $(MUPDF_HIDE)
     endif
   else
     MUPDF_LIBS := -lmupdf
   endif
   # Tesseract and Leptonica (the library is libleptonica from 1.83 on,
-  # liblept before; pkg-config knows which).
-  ifeq ($(shell pkg-config --exists tesseract lept 2>/dev/null && echo yes),yes)
-    OCR_LIBS := $(shell pkg-config --libs tesseract lept)
+  # liblept before; pkg-config knows which). OCR=no, or no Tesseract 4 or
+  # later (HaikuPorts has 3.05), builds without text recognition and
+  # orientation detection; deskew needs only Leptonica.
+  OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,no)
+  LEPT_LIBS := $(or $(shell pkg-config --libs lept 2>/dev/null),-lleptonica)
+  ifeq ($(OCR),yes)
+    OCR_LIBS := $(or $(shell pkg-config --libs tesseract 2>/dev/null),-ltesseract) $(LEPT_LIBS)
   else
-    OCR_LIBS := -ltesseract -lleptonica
+    ENGINE_CFLAGS += -DPP_NO_TESSERACT
+    OCR_LIBS := $(LEPT_LIBS)
   endif
   ENGINE_LIBS := $(MUPDF_LIBS) $(OCR_LIBS) -lm
 endif
