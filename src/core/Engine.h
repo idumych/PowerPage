@@ -156,8 +156,11 @@ struct RenderOptions {
 	// Rotation added to the page's own, for "rotate view" (0/90/180/270);
 	// the bitmap and the coordinates are rotated accordingly.
 	int extraRotation = 0;
-	// Render only this part of the page (page coordinates at scale 1,
-	// before extraRotation); empty = the whole page. For tiles at high zoom.
+	// Render only this part of the page, in points in the rendered
+	// (displayed) space: after the page's own rotation AND extraRotation,
+	// origin top left; the bitmap then covers just this rectangle, i.e.
+	// it is the whole render's pixels from clip * scale. Empty = the whole
+	// page. For the visible part at high zoom.
 	RectF clip;
 	bool annotations = true;
 	// Set by another thread to abandon the render (returns kStatusCancelled).
