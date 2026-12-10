@@ -85,11 +85,18 @@ jobs:
         timeout-minutes: 5
         # SMOKE_WINDOW / SMOKE_PROCESS in haiku-app.env when the window title or process
         # name doesn't start with the app's name (see x11-smoke.sh)
+        # Opens a small PDF (MuPDF at startup); its window is "smoke..."
+        env:
+          SMOKE_ARGS: ${{ github.workspace }}/tests/data/smoke.pdf
+          SMOKE_WINDOW: smoke
         run: sh packaging/appimage/x11-smoke.sh ${{ steps.app.outputs.file }} x11-smoke
 
       - name: Wayland smoke test (headless sway)
         # Cosmoe picks its Wayland backend from WAYLAND_DISPLAY / COSMOE_BACKEND.
         timeout-minutes: 5
+        env:
+          SMOKE_ARGS: ${{ github.workspace }}/tests/data/smoke.pdf
+          SMOKE_WINDOW: smoke
         run: sh packaging/appimage/wayland-smoke.sh ${{ steps.app.outputs.file }} wayland-smoke
 
       - uses: actions/upload-artifact@v4
