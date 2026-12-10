@@ -38,7 +38,33 @@ ifeq ($(ENGINE),stub)
   ENGINE_LIBS :=
 else
   ENGINE_SRCS := $(wildcard src/core/engine/*.cpp)
-  ENGINE_LIBS := -lmupdf -ltesseract -lleptonica
+  # MuPDF: MUPDF_PREFIX=dir for a local build by tools/build-mupdf.sh
+  # (static, with the system's libjpeg, OpenJPEG and zlib); Haiku's package
+  # is a shared libmupdf; Debian trixie ships a shared one with mupdf.pc;
+  # Ubuntu 24.04 a static one whose mupdf.pc leaves out harfbuzz.
+  ifneq ($(MUPDF_PREFIX),)
+    ENGINE_CFLAGS := -I$(MUPDF_PREFIX)/include
+    MUPDF_LIBS := -L$(MUPDF_PREFIX)/lib -lmupdf -lmupdf-third -ljpeg \
+                  -lopenjp2 -lz
+  else ifeq ($(UNAME),Haiku)
+    MUPDF_LIBS := -lmupdf
+  else ifeq ($(shell pkg-config --exists mupdf 2>/dev/null && echo yes),yes)
+    ENGINE_CFLAGS := $(shell pkg-config --cflags mupdf)
+    MUPDF_LIBS := $(shell pkg-config --static --libs mupdf)
+    ifneq ($(wildcard /usr/lib/libmupdf-third.a),)
+      MUPDF_LIBS += -lharfbuzz -lfreetype
+    endif
+  else
+    MUPDF_LIBS := -lmupdf
+  endif
+  # Tesseract and Leptonica (the library is libleptonica from 1.83 on,
+  # liblept before; pkg-config knows which).
+  ifeq ($(shell pkg-config --exists tesseract lept 2>/dev/null && echo yes),yes)
+    OCR_LIBS := $(shell pkg-config --libs tesseract lept)
+  else
+    OCR_LIBS := -ltesseract -lleptonica
+  endif
+  ENGINE_LIBS := $(MUPDF_LIBS) $(OCR_LIBS) -lm
 endif
 # Portable core (no BeAPI headers) and the BeAPI app
 CORE_SRCS := $(wildcard src/core/*.cpp) $(ENGINE_SRCS)
@@ -54,7 +80,7 @@ RSRC_DEPS :=
 # AboutWindow.h (references/vitruvianos.md § About window). V\OS builds define APP_VOS.
 VOS_INCLUDES := src/vos
 
-override CXXFLAGS += $(addprefix -I,$(INCLUDES))
+override CXXFLAGS += $(addprefix -I,$(INCLUDES)) $(ENGINE_CFLAGS)
 
 ifneq ($(HAIKU_CROSS),)
   # Haiku arm64, cross-compiled on Linux: . <work>/env.sh from
@@ -170,21 +196,36 @@ hpkg:
 	sh packaging/build-hpkg.sh
 
 # Host-side tests: only portable code (src/core), no BeAPI headers.
+# SANITIZE=1 builds them with AddressSanitizer and UBSan (in obj/host-san).
+# The engine tests use documents made by tools/make-test-pdfs.py (Python 3
+# with Pillow) in obj/fixtures.
 HOST_CXX ?= $(CXX)
-TEST_SRCS := $(wildcard tests/*.cpp) $(CORE_SRCS)
-TEST_OBJS := $(patsubst %.cpp,obj/host/%.o,$(TEST_SRCS))
+HOST_DIR := obj/host$(if $(SANITIZE),-san)
+SANITIZE_FLAGS := -fsanitize=address -fsanitize=undefined \
+                  -fno-omit-frame-pointer -fno-sanitize-recover=undefined
+HOST_FLAGS := $(if $(SANITIZE),$(SANITIZE_FLAGS))
+# tests/engine: the real engine's own tests (MuPDF, OCR, deskew).
+TEST_SRCS := $(wildcard tests/*.cpp) $(CORE_SRCS) \
+             $(if $(filter mupdf,$(ENGINE)),$(wildcard tests/engine/*.cpp))
+TEST_OBJS := $(patsubst %.cpp,$(HOST_DIR)/%.o,$(TEST_SRCS))
+FIXTURES := obj/fixtures/.made
 
-obj/host/%.o: %.cpp
+$(HOST_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) -std=c++17 -O1 -g -Wall -Isrc/core -MMD -MP -c $< -o $@
+	$(HOST_CXX) -std=c++17 -O1 -g -Wall $(HOST_FLAGS) -Isrc/core -Isrc/core/engine -Itests $(ENGINE_CFLAGS) -MMD -MP -c $< -o $@
 
 -include $(TEST_OBJS:.o=.d)
 
-obj/host/run-tests: $(TEST_OBJS)
-	$(HOST_CXX) $(TEST_OBJS) -o $@ $(ENGINE_LIBS) -lpthread
+$(HOST_DIR)/run-tests: $(TEST_OBJS)
+	$(HOST_CXX) $(HOST_FLAGS) $(TEST_OBJS) -o $@ $(ENGINE_LIBS) -lpthread
 
-test: obj/host/run-tests
-	obj/host/run-tests
+$(FIXTURES): tools/make-test-pdfs.py
+	python3 tools/make-test-pdfs.py obj/fixtures
+	@touch $@
+
+test: $(HOST_DIR)/run-tests $(if $(filter mupdf,$(ENGINE)),$(FIXTURES))
+	@mkdir -p obj/host
+	$(HOST_DIR)/run-tests
 
 install: all
 	mkdir -p "$(INSTALL_DIR)"
