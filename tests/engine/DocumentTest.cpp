@@ -175,6 +175,21 @@ TEST(DocumentRender)
 	CHECK(differences < tile.width * tile.height / 100);
 	CHECK(HasInk(tile));
 
+	// With extra rotation the clip is in the turned space too.
+	clipped.extraRotation = 90;
+	CHECK(document->RenderPage(0, 1.5f, &tile, clipped).Ok());
+	CHECK_EQ(tile.width, 300);
+	CHECK_EQ(tile.height, 150);
+	differences = 0;
+	for (int y = 0; y < tile.height; y++) {
+		for (int x = 0; x < tile.width; x++) {
+			if (tile.pixels[(size_t)y * tile.width + x]
+				!= turned.pixels[(size_t)(y + 60) * turned.width + x + 75])
+				differences++;
+		}
+	}
+	CHECK(differences < tile.width * tile.height / 100);
+
 	// Cancelled before it starts.
 	volatile bool cancel = true;
 	RenderOptions cancelled;
