@@ -308,8 +308,9 @@ MainWindow::_BuildToolBar()
 	bar->AddButton("rotate-cw", NULL, B_TRANSLATE("Rotate view clockwise"),
 		kMsgRotateViewCW);
 	bar->AddSeparator();
-	bar->AddButton("ocr", B_TRANSLATE("OCR"), B_TRANSLATE("OCR pages"),
-		kMsgOcrPages);
+	bar->AddButton("ocr", B_TRANSLATE("OCR"), pp::OcrAvailable()
+		? B_TRANSLATE("OCR pages") : B_TRANSLATE("OCR pages (text recognition "
+			"is not available in this build)"), kMsgOcrPages);
 	bar->AddButton("straighten", B_TRANSLATE("Straighten"),
 		B_TRANSLATE("Auto straighten pages"), kMsgAutoStraighten);
 	bar->AddGlue();
