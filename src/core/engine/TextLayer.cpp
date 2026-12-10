@@ -10,9 +10,9 @@
 // page looks exactly as before. The font is our own minimal Type 3 font:
 // every code draws nothing and is 0.5 em wide, with a font box from -0.2 to
 // 0.8 em, and a ToUnicode map tells viewers which character each code is.
-// Each word gets its own text matrix that stretches it over the word's box
-// (and a following space up to the next word, so phrases search across
-// words). A font has 255 codes; a page that needs more characters gets more
+// Each word gets its own text matrix that stretches it over the word's
+// width (and a following space up to the next word, so phrases search
+// across words) and its line's height. A font has 255 codes; a page that needs more characters gets more
 // fonts.
 //
 // The page's own content streams are not touched: the layer is one stream
@@ -299,6 +299,20 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 		return code;
 	};
 
+	// Words of a line share its height and baseline, so that viewers
+	// which group text by size and baseline (Poppler) read the line as one.
+	std::map<int, std::pair<float, float>> lineExtent;	// top, bottom
+	for (const OcrWord& word : words) {
+		auto found = lineExtent.find(word.line);
+		if (found == lineExtent.end())
+			lineExtent[word.line] = {word.box.top, word.box.bottom};
+		else {
+			found->second.first = std::min(found->second.first, word.box.top);
+			found->second.second = std::max(found->second.second,
+				word.box.bottom);
+		}
+	}
+
 	std::string text = "Q\nBT\n3 Tr\n";
 	for (size_t i = 0; i < words.size(); i++) {
 		const OcrWord& word = words[i];
@@ -307,7 +321,8 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 			continue;
 		float left = word.box.left;
 		float width = std::max(word.box.Width(), 0.1f);
-		float height = std::max(word.box.Height(), 1.0f);
+		const std::pair<float, float>& extent = lineExtent[word.line];
+		float height = std::max(extent.second - extent.first, 1.0f);
 		// A space after the word, reaching to the next word on its line.
 		if (i + 1 < words.size() && words[i + 1].line == word.line
 			&& words[i + 1].box.left > word.box.right) {
@@ -315,7 +330,7 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 			width = words[i + 1].box.left - left;
 		}
 		float horizontal = width / (chars.size() * kGlyphWidth);
-		float baseline = word.box.bottom - kDescent * height;
+		float baseline = extent.second - kDescent * height;
 		fz_matrix matrix = fz_concat(
 			fz_make_matrix(horizontal, 0, 0, -height, left, baseline), toUser);
 

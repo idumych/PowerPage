@@ -197,7 +197,7 @@ AddRasterImage(fz_context* ctx, pdf_document* pdf, const Raster& raster,
 			[](PIX* p) { pixDestroy(&p); });
 		l_uint8* jpeg = nullptr;
 		size_t size = 0;
-		if (!pix || pixWriteMemJpeg(&jpeg, &size, pix.get(), 90, 0) != 0
+		if (!pix || pixWriteMemJpeg(&jpeg, &size, pix.get(), 85, 0) != 0
 				|| jpeg == nullptr)
 			throw std::runtime_error("The page image could not be "
 				"compressed.");
