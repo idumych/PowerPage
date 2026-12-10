@@ -11,6 +11,15 @@ Writes, with nothing but Python and Pillow (all text is our own):
                 a little noise; no text layer - the OCR/deskew fixture
   page.png      one scanned-looking page as an image, for drops and
                 "Create PDF from images"
+  clean.pdf     2 straight 300 dpi scans (greyscale, Flate) of known text,
+                for OCR accuracy and text-layer positions
+  skew.pdf      12 noisy, blurred JPEG scans tilted by +-0.5 ... +-7 degrees
+  orient.pdf    4 scans turned by 0, 90, 180 and 270 degrees
+  bilevel.pdf   1 black-and-white (1 bit, CCITT G4) scan tilted 2 degrees
+  truth.txt     what the engine tests expect of them, one fact per line:
+                  skew FILE PAGE DEGREES     (StraightenPage() angle, cw +)
+                  orient FILE PAGE DEGREES   (cw turn that makes it upright)
+                  word FILE PAGE X0 Y0 X1 Y1 TEXT   (points, top left)
 """
 import os
 import random
@@ -93,6 +102,185 @@ def scan_page(number, angle, upside_down, dpi=200):
         x, yy = rng.randrange(width), rng.randrange(height)
         pixels[x, yy] = rng.choice((0, 90, 180))
     return page.filter(ImageFilter.GaussianBlur(0.6)).convert("RGB")
+
+
+PRESERVATION = [
+    "We the People of the United States, in Order to form a more perfect "
+    "Union, establish Justice, insure domestic Tranquility, provide for the "
+    "common defence, promote the general Welfare, and secure the Blessings "
+    "of Liberty to ourselves and our Posterity, do ordain and establish this "
+    "Constitution for the United States of America.",
+]
+
+
+def known_page(number, dpi, angle=0.0, turn=0, noise=True, blur=0.6):
+    """A page of known text. Returns (image, words); words are
+    (x0, y0, x1, y1, text) in points on the untilted, unturned page.
+    angle and turn follow Pillow (counter-clockwise positive), so the
+    StraightenPage()/DetectOrientation() answer is +angle / +turn."""
+    width, height = int(8.27 * dpi), int(11.69 * dpi)
+    page = Image.new("L", (width, height), 255)
+    draw = ImageDraw.Draw(page)
+    regular = find_font()
+    bold = find_font(True)
+    size = dpi * 12 // 72
+    body = ImageFont.truetype(regular, size) if regular else \
+        ImageFont.load_default()
+    head = ImageFont.truetype(bold, size * 2) if bold else body
+    margin = dpi
+    words = []
+    scale = 72.0 / dpi
+
+    def put_line(x, y, line, font):
+        for word in line.split(" "):
+            if word:
+                box = draw.textbbox((x, y), word, font=font)
+                draw.text((x, y), word, font=font, fill=0)
+                words.append((box[0] * scale, box[1] * scale,
+                              box[2] * scale, box[3] * scale, word))
+            x += draw.textlength(word + " ", font=font)
+
+    y = margin
+    put_line(margin, y, f"{PARAGRAPHS[0]}, page {number}", head)
+    y += size * 4
+    for paragraph in PARAGRAPHS[1:] + PRESERVATION:
+        for line in wrap(draw, paragraph, body, width - 2 * margin):
+            put_line(margin, y, line, body)
+            y += int(size * 1.5)
+        y += size
+    if angle:
+        page = page.rotate(angle, resample=Image.BICUBIC, fillcolor=255)
+    if turn:
+        page = page.rotate(turn, expand=True)
+    if noise:
+        rng = random.Random(number * 7919 + int(angle * 100) + turn)
+        pixels = page.load()
+        w, h = page.size
+        for _ in range(w * h // 400):
+            x, yy = rng.randrange(w), rng.randrange(h)
+            pixels[x, yy] = rng.choice((0, 90, 180))
+    if blur:
+        page = page.filter(ImageFilter.GaussianBlur(blur))
+    return page, words
+
+
+def save_pdf(path, pages, dpi):
+    pages[0].save(path, "PDF", resolution=dpi, save_all=True,
+                  append_images=pages[1:])
+
+
+def flate_grey_pdf(path, pages, dpi):
+    """Image-only PDF with 8-bit grey Flate images (Pillow only writes
+    JPEG for grey), written by hand."""
+    objects = [None, None]
+    kids = []
+    for page in pages:
+        w, h = page.size
+        data = zlib.compress(page.tobytes())
+        objects.append(b"<< /Type /XObject /Subtype /Image /Width %d "
+                       b"/Height %d /ColorSpace /DeviceGray "
+                       b"/BitsPerComponent 8 /Filter /FlateDecode "
+                       b"/Length %d >>\nstream\n" % (w, h, len(data))
+                       + data + b"\nendstream")
+        image = len(objects)
+        pw, ph = w * 72.0 / dpi, h * 72.0 / dpi
+        content = b"q %.2f 0 0 %.2f 0 0 cm /Im0 Do Q" % (pw, ph)
+        objects.append(b"<< /Length %d >>\nstream\n" % len(content)
+                       + content + b"\nendstream")
+        objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f "
+                       b"%.2f] /Resources << /XObject << /Im0 %d 0 R >> >> "
+                       b"/Contents %d 0 R >>" % (pw, ph, image,
+                                                 len(objects)))
+        kids.append(len(objects))
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (
+        b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+    write_objects(path, objects)
+
+
+def g4_pdf(path, page, dpi):
+    """One-page PDF with a 1-bit CCITT G4 image: Pillow (libtiff) encodes
+    a one-strip TIFF and we lift the strip out."""
+    import io
+    w, h = page.size
+    tiff = io.BytesIO()
+    page.save(tiff, "TIFF", compression="group4", tiffinfo={278: h})
+    tiff.seek(0)
+    image = Image.open(tiff)
+    offsets, counts = image.tag_v2[273], image.tag_v2[279]
+    if isinstance(offsets, int):
+        offsets, counts = (offsets,), (counts,)
+    if len(offsets) != 1:
+        raise SystemExit("libtiff wrote %d strips" % len(offsets))
+    data = tiff.getvalue()[offsets[0]:offsets[0] + counts[0]]
+    # libtiff codes runs of 0 bits as white; Pillow's 1-bit TIFFs are
+    # min-is-black (0 = black), so the decoded 1 bits are the black ones.
+    black_is_1 = "false" if image.tag_v2.get(262) == 0 else "true"
+    pw, ph = w * 72.0 / dpi, h * 72.0 / dpi
+    content = b"q %.2f 0 0 %.2f 0 0 cm /Im0 Do Q" % (pw, ph)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
+        b"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
+        % (pw, ph),
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d "
+        b"/ColorSpace /DeviceGray /BitsPerComponent 1 "
+        b"/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns %d "
+        b"/Rows %d /BlackIs1 %s >> /Length %d >>\nstream\n"
+        % (w, h, w, h, black_is_1.encode(), len(data)) + data
+        + b"\nendstream",
+        b"<< /Length %d >>\nstream\n" % len(content) + content
+        + b"\nendstream",
+    ]
+    write_objects(path, objects)
+
+
+def write_objects(path, objects):
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for offset in offsets:
+        out += b"%010d 00000 n \n" % offset
+    out += (b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+            % (len(objects) + 1, xref))
+    with open(path, "wb") as f:
+        f.write(out)
+
+
+def known_documents(out):
+    truth = []
+    clean = []
+    for number in (1, 2):
+        page, words = known_page(number, 300, noise=False, blur=0.4)
+        clean.append(page)
+        truth += ["word clean.pdf %d %.2f %.2f %.2f %.2f %s"
+                  % ((number - 1,) + w) for w in words]
+    flate_grey_pdf(os.path.join(out, "clean.pdf"), clean, 300)
+
+    angles = [0.5, -0.5, 1, -1, 2, -2, 3.5, -3.5, 5, -5, 7, -7]
+    skewed = []
+    for i, angle in enumerate(angles):
+        skewed.append(known_page(10 + i, 200, angle=angle)[0].convert("RGB"))
+        truth.append("skew skew.pdf %d %g" % (i, angle))
+    save_pdf(os.path.join(out, "skew.pdf"), skewed, 200)
+
+    turned = []
+    for i, turn in enumerate((0, 90, 180, 270)):
+        turned.append(known_page(30 + i, 200, turn=turn)[0].convert("RGB"))
+        truth.append("orient orient.pdf %d %d" % (i, turn))
+    save_pdf(os.path.join(out, "orient.pdf"), turned, 200)
+
+    page = known_page(40, 300, angle=2, noise=False, blur=0)[0]
+    g4_pdf(os.path.join(out, "bilevel.pdf"),
+           page.point(lambda v: 255 if v > 128 else 0).convert("1"), 300)
+    truth.append("skew bilevel.pdf 0 2")
+    with open(os.path.join(out, "truth.txt"), "w") as f:
+        f.write("\n".join(truth) + "\n")
 
 
 def pdf_string(text):
@@ -180,6 +368,7 @@ def main():
     pages[0].save(os.path.join(out, "scan.pdf"), "PDF", resolution=200,
                   save_all=True, append_images=pages[1:])
     scan_page(5, 1.5, False).save(os.path.join(out, "page.png"), dpi=(200, 200))
+    known_documents(out)
     print("wrote", ", ".join(sorted(os.listdir(out))), "in", out)
 
 
