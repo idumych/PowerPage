@@ -15,7 +15,8 @@ jobs:
       - name: Dependencies
         run: |
           . ./haiku-app.env
-          if [ -n "$APPIMAGE_APT_EXTRA" ]; then sudo apt-get update && sudo apt-get install -y $APPIMAGE_APT_EXTRA; fi
+          PKGS="$APPIMAGE_APT_EXTRA ${TEST_APT_EXTRA:-}"
+          if [ -n "${PKGS# }" ]; then sudo apt-get update && sudo apt-get install -y $PKGS; fi
       - name: Unit tests
         run: |
           . ./haiku-app.env
