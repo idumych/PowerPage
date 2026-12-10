@@ -9,3 +9,4 @@ dist/
 .cosmoe/
 .haiku-headers/
 .vos-sdk/
+__pycache__/

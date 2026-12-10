@@ -18,8 +18,10 @@
 #   - HAIKU_CROSS=1 (with tools/haiku-arm64's env.sh sourced) cross-compiles for
 #     Haiku arm64.
 
+.DEFAULT_GOAL := all
 NAME     := PowerPage
-RDEF     := data/PowerPage.rdef
+# data/PowerPage.rdef + data/toolbar-icons.rdef, joined (rc has no #include)
+RDEF     := obj/PowerPage.rdef
 CXX      ?= g++
 CXXFLAGS ?= -O2 -g
 override CXXFLAGS += -std=c++17 -Wall -Wno-multichar
@@ -48,7 +50,7 @@ INCLUDES := src/core src/app
 # An app that uses B_TRANSLATE needs -llocalestub (Haiku and Hokku both ship it).
 APP_LIBS := $(ENGINE_LIBS) -llocalestub
 # Files the .rdef imports (icons, PNG resources), so changing one rebuilds
-RSRC_DEPS :=
+RSRC_DEPS := data/PowerPage.rdef data/toolbar-icons.rdef
 
 # Header dirs for V\OS builds only, e.g. src/vos with a copy of V\OS's private
 # AboutWindow.h (references/vitruvianos.md § About window). V\OS builds define APP_VOS.
@@ -131,6 +133,10 @@ else
 endif
 
 OBJS := $(patsubst %.cpp,obj/%.o,$(SRCS))
+
+$(RDEF): $(RSRC_DEPS)
+	@mkdir -p obj
+	cat $(RSRC_DEPS) > $@
 
 all: check-platform $(NAME)
 
