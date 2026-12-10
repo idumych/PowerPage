@@ -20,6 +20,7 @@
 #include "Constants.h"
 #include "Engine.h"
 #include "MainWindow.h"
+#include "Settings.h"
 
 #undef B_TRANSLATION_CONTEXT
 #define B_TRANSLATION_CONTEXT "App"
@@ -35,7 +36,12 @@ App::App()
 	fWindow(NULL),
 	fOpenPanel(NULL)
 {
-	fWindow = new MainWindow();
+	Settings& settings = Settings::Get();
+	settings.Lock();
+	settings.Load();
+	BRect frame = settings.WindowFrame;
+	settings.Unlock();
+	fWindow = new MainWindow(frame);
 }
 
 
@@ -55,9 +61,11 @@ App::ReadyToRun()
 void
 App::RefsReceived(BMessage* message)
 {
-	// Forward the refs to the main window, which opens each in a tab.
-	message->what = kMsgOpen;
-	fWindow->PostMessage(message);
+	// the main window opens each in a tab (as kMsgOpen: Hokku's BWindow
+	// doesn't pass B_REFS_RECEIVED on to MessageReceived)
+	BMessage open(*message);
+	open.what = kMsgOpen;
+	fWindow->PostMessage(&open);
 }
 
 
@@ -75,8 +83,16 @@ App::ArgvReceived(int32 argc, char** argv)
 		else
 			path.SetTo(cwd, argv[i]);
 		entry_ref ref;
-		if (get_ref_for_path(path.Path(), &ref) == B_OK)
+		BEntry entry(path.Path());
+		if (entry.Exists() && entry.GetRef(&ref) == B_OK)
 			refs.AddRef("refs", &ref);
+		else {
+			BString text;
+			text.SetToFormat(B_TRANSLATE("\"%s\" could not be found."),
+				path.Path());
+			(new BAlert(B_TRANSLATE("Open"), text, B_TRANSLATE("OK"), NULL,
+				NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go(NULL);
+		}
 	}
 	if (refs.HasRef("refs"))
 		RefsReceived(&refs);
@@ -88,12 +104,21 @@ App::MessageReceived(BMessage* message)
 {
 	switch (message->what) {
 		case kMsgOpenPanel:
+		{
 			if (fOpenPanel == NULL) {
 				fOpenPanel = new BFilePanel(B_OPEN_PANEL, NULL, NULL, 0, true,
 					NULL, NULL, false, true);
+				Settings& settings = Settings::Get();
+				settings.Lock();
+				BString folder = settings.LastFolder;
+				settings.Unlock();
+				if (!folder.IsEmpty())
+					fOpenPanel->SetPanelDirectory(folder.String());
 			}
+			fOpenPanel->Window()->SetTitle(B_TRANSLATE("Open"));
 			fOpenPanel->Show();
 			break;
+		}
 		default:
 			BApplication::MessageReceived(message);
 	}
