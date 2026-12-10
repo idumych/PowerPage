@@ -346,13 +346,16 @@ MainWindow::MenusBeginning()
 			if (item->Message() == NULL)
 				continue;
 			switch (item->Message()->what) {
+				case kMsgAutoRotate:
+					// orientation detection needs text recognition
+					item->SetEnabled(idle && pp::OcrAvailable());
+					break;
 				case kMsgSave:
 				case kMsgSaveAs:
 				case kMsgRotatePages:
 				case kMsgRotateCurrentCW:
 				case kMsgRotateCurrentCCW:
 				case kMsgAutoStraighten:
-				case kMsgAutoRotate:
 				case kMsgStraightenPage:
 				case kMsgOcrPages:
 				case kMsgInsertImages:

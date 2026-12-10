@@ -10,6 +10,7 @@
 #include <Button.h>
 #include <Catalog.h>
 #include <CheckBox.h>
+#include <GroupView.h>
 #include <LayoutBuilder.h>
 #include <ListView.h>
 #include <MenuField.h>
@@ -126,7 +127,10 @@ PagesDialog::PagesDialog(BWindow* parent, mode mode, int32 currentPage,
 {
 	fRange = new PageRangeBox(currentPage, pageCount);
 	const char* action;
-	BGroupLayout* options = new BGroupLayout(B_VERTICAL, B_USE_SMALL_SPACING);
+	// a view, not a bare layout: views added to a layout without an owner
+	// view never become children
+	BGroupView* optionsView = new BGroupView(B_VERTICAL, B_USE_SMALL_SPACING);
+	BGroupLayout* options = optionsView->GroupLayout();
 
 	if (mode == kRotate) {
 		SetTitle(B_TRANSLATE("Rotate pages"));
@@ -161,6 +165,13 @@ PagesDialog::PagesDialog(BWindow* parent, mode mode, int32 currentPage,
 		fSkew->SetValue(straighten);
 		fOrientation->SetValue(B_CONTROL_ON);
 		fOnlyScans->SetValue(B_CONTROL_ON);
+		if (!pp::OcrAvailable()) {
+			// orientation detection is Tesseract's
+			fOrientation->SetValue(B_CONTROL_OFF);
+			fOrientation->SetEnabled(false);
+			fOrientation->SetToolTip(B_TRANSLATE("Needs text recognition, "
+				"which this build of PowerPage doesn't have."));
+		}
 		options->AddView(fSkew);
 		options->AddView(fOrientation);
 		options->AddView(fOnlyScans);
@@ -171,7 +182,7 @@ PagesDialog::PagesDialog(BWindow* parent, mode mode, int32 currentPage,
 	BButton* ok = new BButton("ok", action, new BMessage(kMsgOk));
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
 		.SetInsets(B_USE_WINDOW_SPACING)
-		.Add(options)
+		.Add(optionsView)
 		.Add(fRange->Box())
 		.AddGroup(B_HORIZONTAL)
 			.AddGlue()
