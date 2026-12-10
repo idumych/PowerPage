@@ -6,6 +6,10 @@
 // Text recognition with Tesseract: finding tessdata, recognising a page
 // and handing its words to the text layer; orientation with Tesseract's
 // OSD; engine information.
+//
+// Built with PP_NO_TESSERACT (where only an old Tesseract exists, e.g.
+// HaikuPorts' 3.05), recognition and orientation return
+// kStatusOcrUnavailable and the rest of the engine works as usual.
 
 #include "EngineInternal.h"
 
@@ -17,9 +21,11 @@
 #include <sys/stat.h>
 
 #include <leptonica/allheaders.h>
+#ifndef PP_NO_TESSERACT
 #include <tesseract/baseapi.h>
 #include <tesseract/ocrclass.h>
 #include <tesseract/resultiterator.h>
+#endif
 
 
 namespace pp {
@@ -109,6 +115,9 @@ struct PixDeleter {
 	void operator()(PIX* pix) const { pixDestroy(&pix); }
 };
 typedef std::unique_ptr<PIX, PixDeleter> PixPtr;
+
+
+#ifndef PP_NO_TESSERACT
 
 
 struct TessDeleter {
@@ -299,6 +308,13 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 }
 
 
+#endif	// !PP_NO_TESSERACT
+
+
+const char* const kNoTesseract = "This version of PowerPage was built "
+	"without text recognition (it needs Tesseract 4 or later).";
+
+
 }	// namespace
 
 
@@ -371,7 +387,11 @@ FindTessdata(const std::string& requested,
 bool
 OcrAvailable()
 {
+#ifdef PP_NO_TESSERACT
+	return false;
+#else
 	return !DefaultTessdataDir().empty();
+#endif
 }
 
 
@@ -454,6 +474,10 @@ OcrDocument(Document& document, const std::vector<int>& pages,
 		if (page < 0 || page >= document.PageCount())
 			return Status(kStatusBadValue);
 	}
+#ifdef PP_NO_TESSERACT
+	(void)progress;
+	return Status(kStatusOcrUnavailable, kNoTesseract);
+#else
 
 	std::string dir;
 	Status status = FindTessdata(options.tessdataDir, options.languages,
@@ -488,6 +512,7 @@ OcrDocument(Document& document, const std::vector<int>& pages,
 	} catch (const std::exception& error) {
 		return StatusFromException(error);
 	}
+#endif
 }
 
 
@@ -495,6 +520,12 @@ Status
 DetectOrientationOfRaster(const Raster& raster, int dpi,
 	OrientationResult* _result)
 {
+#ifdef PP_NO_TESSERACT
+	(void)raster;
+	(void)dpi;
+	(void)_result;
+	return Status(kStatusOcrUnavailable, kNoTesseract);
+#else
 	std::string dir;
 	Status status = FindTessdata("", {"osd"}, &dir);
 	if (!status.Ok())
@@ -529,6 +560,7 @@ DetectOrientationOfRaster(const Raster& raster, int dpi,
 	_result->confidence = confidence > 0
 		? 1.0f - std::exp(-confidence / 3.0f) : 0.0f;
 	return Status();
+#endif
 }
 
 
@@ -536,7 +568,11 @@ std::string
 EngineDescription()
 {
 	std::string description = "MuPDF " FZ_VERSION ", Tesseract ";
+#ifdef PP_NO_TESSERACT
+	description += "not built in";
+#else
 	description += tesseract::TessBaseAPI::Version();
+#endif
 	char* leptonica = getLeptonicaVersion();
 	if (leptonica != nullptr) {
 		// "leptonica-1.84.1" -> "Leptonica 1.84.1"

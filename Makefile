@@ -58,11 +58,16 @@ else
     MUPDF_LIBS := -lmupdf
   endif
   # Tesseract and Leptonica (the library is libleptonica from 1.83 on,
-  # liblept before; pkg-config knows which).
-  ifeq ($(shell pkg-config --exists tesseract lept 2>/dev/null && echo yes),yes)
-    OCR_LIBS := $(shell pkg-config --libs tesseract lept)
+  # liblept before; pkg-config knows which). OCR=no, or no Tesseract 4 or
+  # later (HaikuPorts has 3.05), builds without text recognition and
+  # orientation detection; deskew needs only Leptonica.
+  OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,no)
+  LEPT_LIBS := $(or $(shell pkg-config --libs lept 2>/dev/null),-lleptonica)
+  ifeq ($(OCR),yes)
+    OCR_LIBS := $(or $(shell pkg-config --libs tesseract 2>/dev/null),-ltesseract) $(LEPT_LIBS)
   else
-    OCR_LIBS := -ltesseract -lleptonica
+    ENGINE_CFLAGS += -DPP_NO_TESSERACT
+    OCR_LIBS := $(LEPT_LIBS)
   endif
   ENGINE_LIBS := $(MUPDF_LIBS) $(OCR_LIBS) -lm
 endif

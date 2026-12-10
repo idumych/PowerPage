@@ -544,7 +544,12 @@ AutoStraighten(Document& document, const std::vector<int>& pages,
 		if (options.fixOrientation) {
 			OrientationResult orientation;
 			Status status = DetectOrientation(document, page, &orientation);
-			if (!status.Ok())
+			if (status.Code() == kStatusOcrUnavailable) {
+				// No Tesseract or no osd.traineddata: level the skew
+				// anyway.
+				orientation = OrientationResult();
+				orientation.confidence = 1;
+			} else if (!status.Ok())
 				return status;
 			if (orientation.confidence < options.minConfidence)
 				lowConfidence = true;
