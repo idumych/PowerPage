@@ -16,6 +16,8 @@ Writes, with nothing but Python and Pillow (all text is our own):
   skew.pdf      12 noisy, blurred JPEG scans tilted by +-0.5 ... +-7 degrees
   orient.pdf    4 scans turned by 0, 90, 180 and 270 degrees
   bilevel.pdf   1 black-and-white (1 bit, CCITT G4) scan tilted 2 degrees
+  smoke.pdf     text.pdf's first page, titled "smoke": tests/data/smoke.pdf
+                is a copy, which the AppImage smoke tests open
   truth.txt     what the engine tests expect of them, one fact per line:
                   skew FILE PAGE DEGREES     (StraightenPage() angle, cw +)
                   orient FILE PAGE DEGREES   (cw turn that makes it upright)
@@ -288,7 +290,7 @@ def pdf_string(text):
         .replace(")", "\\)") + ")"
 
 
-def text_pdf(path):
+def text_pdf(path, page_count=3, title="PowerPage test document"):
     objects = []
 
     def add(body):
@@ -300,7 +302,7 @@ def text_pdf(path):
     font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     outlines = add(None)
     page_ids = []
-    for number in range(1, 4):
+    for number in range(1, page_count + 1):
         lines = [f"{PARAGRAPHS[0]}, page {number}", ""]
         for paragraph in PARAGRAPHS[1:]:
             words = paragraph.split()
@@ -353,8 +355,9 @@ def text_pdf(path):
     for offset in offsets:
         out += b"%010d 00000 n \n" % offset
     out += (b"trailer\n<< /Size %d /Root %d 0 R /Info << /Title "
-            b"(PowerPage test document) >> >>\nstartxref\n%d\n%%%%EOF\n"
-            % (len(objects) + 1, catalog, xref))
+            b"%s >> >>\nstartxref\n%d\n%%%%EOF\n"
+            % (len(objects) + 1, catalog, pdf_string(title).encode("latin-1"),
+               xref))
     with open(path, "wb") as f:
         f.write(out)
 
@@ -368,6 +371,7 @@ def main():
     pages[0].save(os.path.join(out, "scan.pdf"), "PDF", resolution=200,
                   save_all=True, append_images=pages[1:])
     scan_page(5, 1.5, False).save(os.path.join(out, "page.png"), dpi=(200, 200))
+    text_pdf(os.path.join(out, "smoke.pdf"), 1, "smoke")
     known_documents(out)
     print("wrote", ", ".join(sorted(os.listdir(out))), "in", out)
 
