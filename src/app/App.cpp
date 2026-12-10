@@ -20,6 +20,7 @@
 #include "Constants.h"
 #include "Engine.h"
 #include "MainWindow.h"
+#include "Settings.h"
 
 #undef B_TRANSLATION_CONTEXT
 #define B_TRANSLATION_CONTEXT "App"
@@ -35,7 +36,12 @@ App::App()
 	fWindow(NULL),
 	fOpenPanel(NULL)
 {
-	fWindow = new MainWindow();
+	Settings& settings = Settings::Get();
+	settings.Lock();
+	settings.Load();
+	BRect frame = settings.WindowFrame;
+	settings.Unlock();
+	fWindow = new MainWindow(frame);
 }
 
 
@@ -55,8 +61,7 @@ App::ReadyToRun()
 void
 App::RefsReceived(BMessage* message)
 {
-	// Forward the refs to the main window, which opens each in a tab.
-	message->what = kMsgOpen;
+	// the main window opens each in a tab
 	fWindow->PostMessage(message);
 }
 
@@ -88,12 +93,21 @@ App::MessageReceived(BMessage* message)
 {
 	switch (message->what) {
 		case kMsgOpenPanel:
+		{
 			if (fOpenPanel == NULL) {
 				fOpenPanel = new BFilePanel(B_OPEN_PANEL, NULL, NULL, 0, true,
 					NULL, NULL, false, true);
+				Settings& settings = Settings::Get();
+				settings.Lock();
+				BString folder = settings.LastFolder;
+				settings.Unlock();
+				if (!folder.IsEmpty())
+					fOpenPanel->SetPanelDirectory(folder.String());
 			}
+			fOpenPanel->Window()->SetTitle(B_TRANSLATE("Open"));
 			fOpenPanel->Show();
 			break;
+		}
 		default:
 			BApplication::MessageReceived(message);
 	}
