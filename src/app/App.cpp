@@ -1,0 +1,127 @@
+/*
+ * Copyright 2026, Ian Dumych, idumych@gmail.com.
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "App.h"
+
+#include <Alert.h>
+#include <Catalog.h>
+#include <Entry.h>
+#include <FilePanel.h>
+#include <Path.h>
+
+#if __has_include(<AboutWindow.h>)
+#	include <AboutWindow.h>
+#else
+#	include <private/interface/AboutWindow.h>
+#endif
+
+#include "Constants.h"
+#include "Engine.h"
+#include "MainWindow.h"
+
+#undef B_TRANSLATION_CONTEXT
+#define B_TRANSLATION_CONTEXT "App"
+
+
+const char* kAppSignature = "application/x-vnd.idumych-PowerPage";
+const char* kAppName = "PowerPage";
+
+
+App::App()
+	:
+	BApplication(kAppSignature),
+	fWindow(NULL),
+	fOpenPanel(NULL)
+{
+	fWindow = new MainWindow();
+}
+
+
+App::~App()
+{
+	delete fOpenPanel;
+}
+
+
+void
+App::ReadyToRun()
+{
+	fWindow->Show();
+}
+
+
+void
+App::RefsReceived(BMessage* message)
+{
+	// Forward the refs to the main window, which opens each in a tab.
+	message->what = kMsgOpen;
+	fWindow->PostMessage(message);
+}
+
+
+void
+App::ArgvReceived(int32 argc, char** argv)
+{
+	BMessage refs(B_REFS_RECEIVED);
+	const char* cwd = NULL;
+	if (CurrentMessage() != NULL)
+		CurrentMessage()->FindString("cwd", &cwd);
+	for (int32 i = 1; i < argc; i++) {
+		BPath path;
+		if (argv[i][0] == '/' || cwd == NULL)
+			path.SetTo(argv[i]);
+		else
+			path.SetTo(cwd, argv[i]);
+		entry_ref ref;
+		if (get_ref_for_path(path.Path(), &ref) == B_OK)
+			refs.AddRef("refs", &ref);
+	}
+	if (refs.HasRef("refs"))
+		RefsReceived(&refs);
+}
+
+
+void
+App::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgOpenPanel:
+			if (fOpenPanel == NULL) {
+				fOpenPanel = new BFilePanel(B_OPEN_PANEL, NULL, NULL, 0, true,
+					NULL, NULL, false, true);
+			}
+			fOpenPanel->Show();
+			break;
+		default:
+			BApplication::MessageReceived(message);
+	}
+}
+
+
+void
+App::AboutRequested()
+{
+	BAboutWindow* about = new BAboutWindow(kAppName, kAppSignature);
+	about->AddDescription(B_TRANSLATE("A PDF editor with text recognition "
+		"and automatic straightening of scanned pages. Modelled on PDF-XChange "
+		"Editor; not affiliated with Tracker Software."));
+	about->AddCopyright(2026, "Ian Dumych");
+	BString engine = B_TRANSLATE("Engine: %engine%");
+	engine.ReplaceFirst("%engine%", pp::EngineDescription().c_str());
+	about->AddText(engine.String());
+	about->AddExtraInfo(B_TRANSLATE("PowerPage's own code is under the MIT "
+		"licence. The built application links MuPDF and is therefore "
+		"distributed under the GNU Affero General Public License 3.0."));
+	about->Show();
+}
+
+
+int
+main()
+{
+	App app;
+	app.Run();
+	return 0;
+}

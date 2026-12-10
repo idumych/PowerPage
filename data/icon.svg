@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+<!-- Copyright 2026, Ian Dumych, idumych@gmail.com. SPDX-License-Identifier: MIT -->
+<defs>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60"><stop offset="0" stop-color="rgb(255, 255, 255)"/><stop offset="1" stop-color="rgb(214, 220, 228)"/></linearGradient>
+<linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="18"><stop offset="0" stop-color="rgb(186, 194, 206)"/><stop offset="1" stop-color="rgb(238, 242, 246)"/></linearGradient>
+<linearGradient id="g7" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="36"><stop offset="0" stop-color="rgb(150, 206, 255)"/><stop offset="1" stop-color="rgb(40, 130, 236)"/></linearGradient>
+</defs>
+<polygon points="13.00,6.00 45.00,6.00 57.00,18.00 57.00,62.00 13.00,62.00" fill="rgb(40, 40, 46)" fill-opacity="0.35"/>
+<polygon points="9.00,3.00 42.50,3.00 55.00,15.50 55.00,61.00 9.00,61.00" fill="rgb(30, 34, 44)" fill-opacity="1.00"/>
+<polygon points="10.00,4.00 42.00,4.00 54.00,16.00 54.00,60.00 10.00,60.00" fill="url(#g2)" fill-opacity="1.00"/>
+<polygon points="41.00,3.50 42.50,3.00 55.00,15.50 54.50,17.00 41.00,17.00" fill="rgb(30, 34, 44)" fill-opacity="1.00"/>
+<polygon points="42.00,4.50 53.50,16.00 42.00,16.00" fill="url(#g3)" fill-opacity="1.00"/>
+<polygon points="15.00,10.00 34.00,10.00 34.00,14.00 15.00,14.00" fill="rgb(214, 52, 40)" fill-opacity="1.00"/>
+<polygon points="15.00,20.00 48.00,20.00 48.00,22.50 15.00,22.50" fill="rgb(120, 128, 142)" fill-opacity="1.00"/>
+<polygon points="15.00,26.00 44.00,26.00 44.00,28.50 15.00,28.50" fill="rgb(120, 128, 142)" fill-opacity="1.00"/>
+<polygon points="15.00,40.00 48.00,40.00 48.00,42.50 15.00,42.50" fill="rgb(120, 128, 142)" fill-opacity="1.00"/>
+<polygon points="15.00,46.00 49.00,46.00 49.00,48.50 15.00,48.50" fill="rgb(120, 128, 142)" fill-opacity="1.00"/>
+<polygon points="15.00,52.00 38.00,52.00 38.00,54.50 15.00,54.50" fill="rgb(120, 128, 142)" fill-opacity="1.00"/>
+<polygon points="3.00,28.00 61.00,28.00 61.00,38.00 3.00,38.00" fill="rgb(40, 120, 220)" fill-opacity="0.43"/>
+<polygon points="4.00,30.00 60.00,30.00 60.00,36.00 4.00,36.00" fill="rgb(20, 70, 170)" fill-opacity="1.00"/>
+<polygon points="5.00,31.00 59.00,31.00 59.00,35.00 5.00,35.00" fill="url(#g7)" fill-opacity="1.00"/>
+</svg>
