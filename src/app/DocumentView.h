@@ -86,6 +86,11 @@ private:
 									bool pagesMoved = false);
 			void				_JobDone(BMessage* message);
 			void				_Report(const BString& text);
+			std::function<pp::Status(pp::ProgressFunc)>
+									_KeepingTrackOfText(
+										const std::vector<int>& pages,
+										std::function<pp::Status(
+											pp::ProgressFunc)> work);
 
 			std::shared_ptr<pp::Document> fDocument;
 			Renderer*			fRenderer;
@@ -113,6 +118,8 @@ private:
 			std::vector<pp::SearchHit> fHits;
 			int32				fCurrentHit;
 			bool				fPendingBackwards;
+			// pages whose OCR text the last straightening removed
+			std::shared_ptr<std::vector<int> > fLostText;
 };
 
 

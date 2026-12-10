@@ -37,7 +37,8 @@ static const uint32 kMsgLanguagesChanged = 'LgCh';
 // #pragma mark - PageRangeBox
 
 
-PageRangeBox::PageRangeBox(int32 currentPage, int32 pageCount)
+PageRangeBox::PageRangeBox(int32 currentPage, int32 pageCount,
+	const char* range)
 	:
 	fCurrentPage(currentPage),
 	fPageCount(pageCount)
@@ -56,8 +57,13 @@ PageRangeBox::PageRangeBox(int32 currentPage, int32 pageCount)
 		new BMessage(kMsgRangeToggled));
 	fRange = new BTextControl("range", NULL, "", NULL);
 	fRange->SetToolTip(B_TRANSLATE("For example 1-3, 7, 10-"));
-	fAll->SetValue(B_CONTROL_ON);
-	fRange->SetEnabled(false);
+	if (range != NULL && range[0] != '\0') {
+		fCustom->SetValue(B_CONTROL_ON);
+		fRange->SetText(range);
+	} else {
+		fAll->SetValue(B_CONTROL_ON);
+		fRange->SetEnabled(false);
+	}
 
 	BLayoutBuilder::Group<>(fBox, B_VERTICAL, B_USE_SMALL_SPACING)
 		.SetInsets(B_USE_DEFAULT_SPACING, B_USE_BIG_SPACING,
@@ -223,7 +229,7 @@ PagesDialog::MessageReceived(BMessage* message)
 
 
 OcrDialog::OcrDialog(BWindow* parent, int32 currentPage, int32 pageCount,
-	BMessenger target)
+	BMessenger target, const char* range)
 	:
 	BWindow(BRect(0, 0, 360, 400), B_TRANSLATE("OCR pages"),
 		B_TITLED_WINDOW_LOOK, B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE
@@ -238,7 +244,7 @@ OcrDialog::OcrDialog(BWindow* parent, int32 currentPage, int32 pageCount,
 	bool skip = settings.OcrSkipPagesWithText;
 	settings.Unlock();
 
-	fRange = new PageRangeBox(currentPage, pageCount);
+	fRange = new PageRangeBox(currentPage, pageCount, range);
 
 	// recognition
 	BBox* recognition = new BBox("recognition");
@@ -302,22 +308,10 @@ OcrDialog::OcrDialog(BWindow* parent, int32 currentPage, int32 pageCount,
 		.Add(fStraighten)
 		.Add(fSkipText);
 
-	// output
-	BBox* output = new BBox("output");
-	output->SetLabel(B_TRANSLATE("Output"));
-	BPopUpMenu* outputMenu = new BPopUpMenu("output");
-	outputMenu->AddItem(new BMenuItem(B_TRANSLATE("Searchable image"),
-		new BMessage('outp')));
-	outputMenu->AddItem(new BMenuItem(B_TRANSLATE("Text only"),
-		new BMessage('outp')));
-	outputMenu->ItemAt(0)->SetMarked(true);
-	fOutput = new BMenuField("output", B_TRANSLATE("Type:"), outputMenu);
-	fOutput->SetToolTip(B_TRANSLATE("Searchable image keeps the page as it "
-		"looks and adds invisible text over it."));
-	BLayoutBuilder::Group<>(output, B_VERTICAL, B_USE_SMALL_SPACING)
-		.SetInsets(B_USE_DEFAULT_SPACING, B_USE_BIG_SPACING,
-			B_USE_DEFAULT_SPACING, B_USE_DEFAULT_SPACING)
-		.Add(fOutput);
+	// the output is always a searchable image (the page as it looks, with
+	// invisible text over it); text only isn't supported yet
+	BStringView* output = new BStringView("output",
+		B_TRANSLATE("Adds invisible text over the pages."));
 
 	BButton* cancel = new BButton("cancel", B_TRANSLATE("Cancel"),
 		new BMessage(B_QUIT_REQUESTED));
@@ -388,9 +382,7 @@ OcrDialog::MessageReceived(BMessage* message)
 			run.AddInt32("dpi", dpi);
 			run.AddBool("straighten", fStraighten->Value() == B_CONTROL_ON);
 			run.AddBool("skip text", fSkipText->Value() == B_CONTROL_ON);
-			run.AddInt32("output",
-				fOutput->Menu()->IndexOf(fOutput->Menu()->FindMarked()) == 1
-					? pp::kOcrTextOnly : pp::kOcrSearchableImage);
+			run.AddInt32("output", pp::kOcrSearchableImage);
 
 			Settings& settings = Settings::Get();
 			settings.Lock();

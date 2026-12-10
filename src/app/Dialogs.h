@@ -27,7 +27,8 @@ class BTextControl;
 class PageRangeBox {
 public:
 								PageRangeBox(int32 currentPage,
-									int32 pageCount);
+									int32 pageCount,
+									const char* range = NULL);
 
 			BBox*				Box() const { return fBox; }
 	// The pages chosen (0-based), or false with an alert if the typed list
@@ -76,8 +77,10 @@ private:
 // Document > OCR pages…
 class OcrDialog : public BWindow {
 public:
+	// range: pages to start with, e.g. "2, 5" (NULL: all pages)
 								OcrDialog(BWindow* parent, int32 currentPage,
-									int32 pageCount, BMessenger target);
+									int32 pageCount, BMessenger target,
+									const char* range = NULL);
 	virtual						~OcrDialog();
 
 	virtual	void				MessageReceived(BMessage* message);
@@ -89,7 +92,6 @@ private:
 			BMenuField*			fQuality;
 			BCheckBox*			fStraighten;
 			BCheckBox*			fSkipText;
-			BMenuField*			fOutput;
 			BButton*			fRecognise;
 			std::vector<std::string> fCodes;
 };

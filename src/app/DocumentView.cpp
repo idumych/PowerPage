@@ -9,6 +9,7 @@
 #include <Button.h>
 #include <Catalog.h>
 #include <GroupView.h>
+#include <Invoker.h>
 #include <LayoutBuilder.h>
 #include <OutlineListView.h>
 #include <ScrollView.h>
@@ -23,7 +24,9 @@
 #include <thread>
 
 #include "Constants.h"
+#include "Dialogs.h"
 #include "Job.h"
+#include "PageRange.h"
 #include "PageView.h"
 #include "Renderer.h"
 #include "Settings.h"
@@ -36,6 +39,7 @@
 static const uint32 kMsgOutlineSelected = 'OlSl';
 static const uint32 kMsgSliderMoved = 'StSl';
 static const uint32 kMsgTextState = 'TxSt';
+static const uint32 kMsgOcrAgain = 'OcAg';
 
 
 namespace {
@@ -73,7 +77,8 @@ DocumentView::DocumentView(std::shared_ptr<pp::Document> document,
 	fSearchGeneration(0),
 	fQueryCase(false),
 	fCurrentHit(-1),
-	fPendingBackwards(false)
+	fPendingBackwards(false),
+	fLostText(new std::vector<int>)
 {
 	fPageView = new PageView(document, fRenderer);
 	BScrollView* pageScroll = new BScrollView("page scroll", fPageView, 0,
@@ -317,7 +322,7 @@ DocumentView::MessageReceived(BMessage* message)
 			options.onlyImagePages = message->GetBool("only scans", true);
 			std::shared_ptr<pp::Document> document = fDocument;
 			_RunJob(B_TRANSLATE("Straightening pages"), kMsgRunStraighten,
-				[=](pp::ProgressFunc progress) {
+				_KeepingTrackOfText(pages, [=](pp::ProgressFunc progress) {
 					std::vector<pp::StraightenResult> results;
 					pp::Status status = pp::AutoStraighten(*document, pages,
 						options, progress, &results);
@@ -336,7 +341,7 @@ DocumentView::MessageReceived(BMessage* message)
 					if (status.Ok())
 						return pp::Status(pp::kStatusOk, text.String());
 					return status;
-				});
+				}));
 			break;
 		}
 		case kMsgRunOcr:
@@ -381,6 +386,13 @@ DocumentView::MessageReceived(BMessage* message)
 		}
 		case kMsgJobDone:
 			_JobDone(message);
+			break;
+		case kMsgOcrAgain:
+			if (message->GetInt32("which", 0) == 1 && !fBusy) {
+				(new OcrDialog(Window(), fPageView->CurrentPage(),
+					fDocument->PageCount(), BMessenger(this),
+					message->GetString("range", NULL)))->Show();
+			}
 			break;
 
 		case kMsgStraightenAngle:
@@ -449,6 +461,30 @@ DocumentView::_RunJob(const char* title, uint32 kind,
 }
 
 
+std::function<pp::Status(pp::ProgressFunc)>
+DocumentView::_KeepingTrackOfText(const std::vector<int>& pages,
+	std::function<pp::Status(pp::ProgressFunc)> work)
+{
+	std::shared_ptr<pp::Document> document = fDocument;
+	std::shared_ptr<std::vector<int> > lost = fLostText;
+	return [=](pp::ProgressFunc progress) {
+		std::vector<int> hadText;
+		for (int page : pages) {
+			if (document->PageHasText(page))
+				hadText.push_back(page);
+		}
+		pp::Status status = work(progress);
+		// read in _JobDone, after the job's message: no other thread then
+		lost->clear();
+		for (int page : hadText) {
+			if (!document->PageHasText(page))
+				lost->push_back(page);
+		}
+		return status;
+	};
+}
+
+
 void
 DocumentView::_JobDone(BMessage* message)
 {
@@ -456,6 +492,26 @@ DocumentView::_JobDone(BMessage* message)
 	_DocumentChanged(message->GetBool("pages moved", false));
 	int32 code = message->GetInt32("status", pp::kStatusError);
 	BString text = message->GetString("message", "");
+	if (!fLostText->empty()) {
+		// straightening moved the words away from their OCR text, so the
+		// engine dropped it: offer to recognise those pages again
+		std::string pages = pp::FormatPageRange(*fLostText);
+		fLostText->clear();
+		if (pp::OcrAvailable()) {
+			BString question;
+			question.SetToFormat(B_TRANSLATE("Straightening removed the "
+				"recognised text of page(s) %s, because it no longer lay "
+				"over the words. Recognise their text again?"),
+				pages.c_str());
+			BAlert* alert = new BAlert(B_TRANSLATE("Straighten"), question,
+				B_TRANSLATE("Not now"), B_TRANSLATE("OCR pages" B_UTF8_ELLIPSIS),
+				NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
+			alert->SetShortcut(0, B_ESCAPE);
+			BMessage* again = new BMessage(kMsgOcrAgain);
+			again->AddString("range", pages.c_str());
+			alert->Go(new BInvoker(again, this));
+		}
+	}
 	if (code == pp::kStatusOk) {
 		if (message->GetInt32("kind", 0) == kMsgRunOcr
 			|| message->GetInt32("kind", 0) == kMsgRunStraighten)
@@ -638,9 +694,10 @@ DocumentView::_EndStraighten(bool apply)
 	_Report("");
 	if (apply && angle != 0) {
 		std::shared_ptr<pp::Document> document = fDocument;
-		_RunJob(NULL, kMsgStraightenApply, [=](pp::ProgressFunc) {
-			return pp::StraightenPage(*document, page, angle);
-		});
+		_RunJob(NULL, kMsgStraightenApply, _KeepingTrackOfText({(int)page},
+			[=](pp::ProgressFunc) {
+				return pp::StraightenPage(*document, page, angle);
+			}));
 	}
 }
 
