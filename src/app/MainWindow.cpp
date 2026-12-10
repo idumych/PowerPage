@@ -235,11 +235,13 @@ MainWindow::_BuildMenuBar()
 		message->AddInt32("pane", pane);
 		menu->AddItem(new BMenuItem(labels[pane], message));
 	}
+	// Home, Page up, Page down and End do these in the page view; menu
+	// shortcuts can't show those keys
 	menu->AddSeparatorItem();
-	_Item(menu, B_TRANSLATE("First page"), kMsgFirstPage, B_HOME);
-	_Item(menu, B_TRANSLATE("Previous page"), kMsgPreviousPage, B_PAGE_UP);
-	_Item(menu, B_TRANSLATE("Next page"), kMsgNextPage, B_PAGE_DOWN);
-	_Item(menu, B_TRANSLATE("Last page"), kMsgLastPage, B_END);
+	_Item(menu, B_TRANSLATE("First page"), kMsgFirstPage);
+	_Item(menu, B_TRANSLATE("Previous page"), kMsgPreviousPage);
+	_Item(menu, B_TRANSLATE("Next page"), kMsgNextPage);
+	_Item(menu, B_TRANSLATE("Last page"), kMsgLastPage);
 	_Item(menu, B_TRANSLATE("Go to page" B_UTF8_ELLIPSIS), kMsgGoToPage, 'J');
 	bar->AddItem(menu);
 

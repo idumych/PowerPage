@@ -51,15 +51,6 @@ FindBar::FindBar()
 }
 
 
-void
-FindBar::AttachedToWindow()
-{
-	BGroupView::AttachedToWindow();
-	// the text control's Enter, the buttons and the check box report to the
-	// window (their default target)
-}
-
-
 const char*
 FindBar::Text() const
 {

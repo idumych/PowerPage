@@ -19,8 +19,6 @@ class FindBar : public BGroupView {
 public:
 								FindBar();
 
-	virtual	void				AttachedToWindow();
-
 			const char*			Text() const;
 			bool				CaseSensitive() const;
 			void				SetResult(const char* text);
