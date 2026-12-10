@@ -1,0 +1,11 @@
+# Copyright 2026, Ian Dumych, idumych@gmail.com. (from the beos-app-platforms templates)
+# SPDX-License-Identifier: MIT
+/PowerPage
+obj/
+dist/
+*.deb
+*.hpkg
+*.AppImage
+.cosmoe/
+.haiku-headers/
+.vos-sdk/
