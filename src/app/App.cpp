@@ -61,8 +61,11 @@ App::ReadyToRun()
 void
 App::RefsReceived(BMessage* message)
 {
-	// the main window opens each in a tab
-	fWindow->PostMessage(message);
+	// the main window opens each in a tab (as kMsgOpen: Hokku's BWindow
+	// doesn't pass B_REFS_RECEIVED on to MessageReceived)
+	BMessage open(*message);
+	open.what = kMsgOpen;
+	fWindow->PostMessage(&open);
 }
 
 
@@ -80,8 +83,16 @@ App::ArgvReceived(int32 argc, char** argv)
 		else
 			path.SetTo(cwd, argv[i]);
 		entry_ref ref;
-		if (get_ref_for_path(path.Path(), &ref) == B_OK)
+		BEntry entry(path.Path());
+		if (entry.Exists() && entry.GetRef(&ref) == B_OK)
 			refs.AddRef("refs", &ref);
+		else {
+			BString text;
+			text.SetToFormat(B_TRANSLATE("\"%s\" could not be found."),
+				path.Path());
+			(new BAlert(B_TRANSLATE("Open"), text, B_TRANSLATE("OK"), NULL,
+				NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go(NULL);
+		}
 	}
 	if (refs.HasRef("refs"))
 		RefsReceived(&refs);
