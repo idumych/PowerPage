@@ -1,6 +1,8 @@
 <!-- Copyright 2026, Ian Dumych, idumych@gmail.com. SPDX-License-Identifier: MIT -->
 # PowerPage
 
+![PowerPage: crooked scans in, clean PDFs out. A crooked scanned page with the Auto straighten dialog, an arrow to the same page straightened, and OCR search finding a word](docs/hero.png)
+
 A native PDF editor for **Renku OS / Haiku**, **VitruvianOS** (V\OS, a
 BeOS-like OS based on Linux) and **Linux** (through Hokku, a Cosmoe fork),
 written against the BeAPI. Its first release is about:

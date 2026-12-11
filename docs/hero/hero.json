@@ -1,0 +1,90 @@
+{
+  "name": "PowerPage",
+  "title": [
+    "Crooked scans in,",
+    "clean PDFs out."
+  ],
+  "subtitle": [
+    "A native PDF editor with OCR and",
+    "automatic page straightening."
+  ],
+  "chips": [
+    [
+      "Renku OS",
+      ".hpkg"
+    ],
+    [
+      "Haiku",
+      ".hpkg"
+    ],
+    [
+      "VitruvianOS",
+      ".deb"
+    ],
+    [
+      "Linux",
+      "AppImage"
+    ]
+  ],
+  "footer": "OCR  ·  auto straighten  ·  auto rotate",
+  "style": "beos",
+  "cards": [
+    {
+      "path": "../screenshots/haiku-ocr-find.png",
+      "caption": "Find words in the OCR text",
+      "crop": [
+        0,
+        50,
+        1173,
+        767
+      ],
+      "x": 705,
+      "y": 358,
+      "width": 370,
+      "angle": -2
+    },
+    {
+      "path": "../screenshots/haiku-auto-straighten.png",
+      "caption": "A crooked scan",
+      "crop": [
+        225,
+        120,
+        1160,
+        720
+      ],
+      "x": 578,
+      "y": 70,
+      "width": 262,
+      "angle": 0
+    },
+    {
+      "path": "../screenshots/haiku-straightened.png",
+      "caption": "Straightened",
+      "crop": [
+        225,
+        120,
+        1160,
+        720
+      ],
+      "x": 998,
+      "y": 70,
+      "width": 262,
+      "angle": 0
+    }
+  ],
+  "arrows": [
+    {
+      "from": [
+        850,
+        200
+      ],
+      "to": [
+        992,
+        200
+      ],
+      "label": "Auto straighten",
+      "bend": -26,
+      "label_pos": "below"
+    }
+  ]
+}
