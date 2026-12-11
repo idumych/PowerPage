@@ -11,7 +11,7 @@ resource app_version {
 	major  = 0,
 	middle = 1,
 	minor  = 0,
-	variety = B_APPV_DEVELOPMENT,
+	variety = B_APPV_FINAL,
 	internal = 0,
 	short_info = "PowerPage",
 	long_info = "PowerPage 0.1.0, a PDF editor. Copyright 2026, Ian Dumych."

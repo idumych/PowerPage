@@ -24,6 +24,12 @@ Other libraries the built app uses, each under its own licence:
 | Tesseract language data (tessdata) | Apache-2.0 | OCR languages |
 | Hokku / Cosmoe (Linux AppImage only) | MIT | the BeAPI on Linux |
 
+The Renku/Haiku `.hpkg` links Tesseract and Leptonica statically and carries
+the English and orientation models (tessdata_fast 4.1.0); their licence texts
+are in `/boot/system/documentation/packages/powerpage`. The `.deb` uses
+Debian's packages of all four; the AppImage bundles Ubuntu's Tesseract and
+Leptonica libraries and the two models.
+
 `src/core/stub/` (the placeholder engine) links none of them.
 
 ## Clean room

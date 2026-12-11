@@ -45,6 +45,23 @@ if [ -d licenses ]; then
 	cp licenses/* "$PKG/data/licenses/"
 fi
 cp LICENSING.md "$PKG/documentation/packages/$APP_CMD/" 2>/dev/null || :
+# PowerPage: with OCR_WORK (tools/build-ocr-static.sh's folder, and
+# OCR_PREFIX for the static libraries), the package carries the English and
+# orientation models in data/PowerPage/tessdata, where the engine looks
+# first, plus the licences of what is linked in or bundled.
+EXTRA_LICENSES=""
+if [ -n "${OCR_WORK:-}" ]; then
+	DOC="$PKG/documentation/packages/$APP_CMD"
+	mkdir -p "$PKG/data/$APP_NAME/tessdata"
+	cp "$OCR_WORK"/tessdata/eng.traineddata "$OCR_WORK"/tessdata/osd.traineddata \
+		"$PKG/data/$APP_NAME/tessdata/"
+	cp "$OCR_WORK/tessdata/LICENSE" "$DOC/tessdata_fast-LICENSE"
+	cp "$OCR_WORK"/tesseract-*/LICENSE "$DOC/tesseract-LICENSE"
+	cp "$OCR_WORK"/leptonica-*/leptonica-license.txt "$DOC/leptonica-LICENSE"
+	EXTRA_LICENSES='
+	"Apache v2"
+	"BSD (2-clause)"'
+fi
 
 # 3. .PackageInfo
 DESC=$(sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e '2,$s/^/\t/' "$DESCRIPTION_FILE")
@@ -63,7 +80,7 @@ copyrights		{
 	"$COPYRIGHT"
 }
 licenses		{
-	"$LICENSE_NAME"
+	"$LICENSE_NAME"$EXTRA_LICENSES
 }
 urls			{
 	"$HOMEPAGE"

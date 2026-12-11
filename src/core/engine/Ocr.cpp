@@ -20,6 +20,10 @@
 #include <memory>
 #include <sys/stat.h>
 
+#if defined(__HAIKU__)
+#include <FindDirectory.h>
+#endif
+
 #include <leptonica/allheaders.h>
 #ifndef PP_NO_TESSERACT
 #include <tesseract/baseapi.h>
@@ -73,7 +77,8 @@ TrainedDataIn(const std::string& dir)
 
 // Where tessdata may be, in order. TESSDATA_PREFIX first (Tesseract 4+
 // takes it as the tessdata folder itself; older setups pointed at its
-// parent), then an AppImage's own copy, then each platform's usual places.
+// parent), then an AppImage's or a Haiku package's own copy, then each
+// platform's usual places.
 std::vector<std::string>
 TessdataCandidates()
 {
@@ -95,6 +100,12 @@ TessdataCandidates()
 		}
 	}
 #if defined(__HAIKU__)
+	// The package's own English and orientation data
+	// (data/PowerPage/tessdata), wherever the package is installed.
+	char bundled[B_PATH_NAME_LENGTH];
+	if (find_path(B_APP_IMAGE_SYMBOL, B_FIND_PATH_DATA_DIRECTORY,
+			"PowerPage/tessdata", bundled, sizeof(bundled)) == B_OK)
+		dirs.push_back(bundled);
 	dirs.push_back("/boot/home/config/non-packaged/data/tessdata");
 	dirs.push_back("/boot/home/config/data/tessdata");
 	dirs.push_back("/boot/system/non-packaged/data/tessdata");

@@ -39,9 +39,12 @@ files, never scattered:
   (`src/vos/AboutWindow.h`, V\OS's own header).
 - **Settings:** `B_USER_SETTINGS_DIRECTORY/PowerPage` everywhere (`~/config/settings`
   on Haiku and V\OS, `~/.config/cosmoe` on Cosmoe).
-- **Libraries:** MuPDF from HaikuPorts (1.20.3) on Haiku, Tesseract and
-  Leptonica from RenkuOSPorts; Debian trixie packages for the `.deb`; Ubuntu
-  24.04 packages bundled into the AppImage.
+- **Libraries:** MuPDF from HaikuPorts (1.20.3) on Haiku; Tesseract 5.5.5
+  and Leptonica 1.87 linked statically into the `.hpkg`
+  (`tools/build-ocr-static.sh`, Renku's gcc 13), with English and the
+  orientation model in `data/PowerPage/tessdata`, found through `find_path()`;
+  Debian trixie packages for the `.deb`; Ubuntu 24.04 packages bundled into
+  the AppImage.
 
 ## Engine API (`src/core/Engine.h`)
 

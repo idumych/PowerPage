@@ -74,10 +74,21 @@ else
   TESS_MAJOR = $(shell cat /boot/system/develop/headers/tesseract/version.h \
                  /boot/system/non-packaged/develop/headers/tesseract/version.h \
                  2>/dev/null | sed -n 's/^\#define TESSERACT_MAJOR_VERSION  *//p' | head -1)
-  OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,$(if $(filter-out 0 1 2 3,$(TESS_MAJOR)),yes,no))
-  LEPT_LIBS := $(or $(shell pkg-config --libs lept 2>/dev/null),-lleptonica)
-  ifeq ($(OCR),yes)
+  # OCR_PREFIX=dir instead: a static libtesseract.a and libleptonica.a
+  # (Leptonica built with JPEG only) linked into the app, so its package
+  # needs no Tesseract or Leptonica package (the Renku .hpkg).
+  ifneq ($(OCR_PREFIX),)
+    OCR ?= yes
+    ENGINE_CFLAGS += -I$(OCR_PREFIX)/include
+    LEPT_LIBS := $(OCR_PREFIX)/lib/libleptonica.a -ljpeg
+  else
+    OCR ?= $(if $(shell pkg-config --atleast-version=4.0 tesseract 2>/dev/null && echo yes),yes,$(if $(filter-out 0 1 2 3,$(TESS_MAJOR)),yes,no))
+    LEPT_LIBS := $(or $(shell pkg-config --libs lept 2>/dev/null),-lleptonica)
+  endif
+  ifeq ($(OCR)$(OCR_PREFIX),yes)
     OCR_LIBS := $(or $(shell pkg-config --libs tesseract 2>/dev/null),-ltesseract) $(LEPT_LIBS)
+  else ifeq ($(OCR),yes)
+    OCR_LIBS := $(OCR_PREFIX)/lib/libtesseract.a $(LEPT_LIBS)
   else
     ENGINE_CFLAGS += -DPP_NO_TESSERACT
     OCR_LIBS := $(LEPT_LIBS)
@@ -220,7 +231,7 @@ hpkg:
 # Host-side tests: only portable code (src/core), no BeAPI headers.
 # SANITIZE=1 builds them with AddressSanitizer and UBSan (in obj/host-san).
 # The engine tests use documents made by tools/make-test-pdfs.py (Python 3
-# with Pillow) in obj/fixtures.
+# with Pillow) in obj/fixtures, or FIXTURES_FROM's copies (below).
 HOST_CXX ?= $(CXX)
 HOST_DIR := obj/host$(if $(SANITIZE),-san)
 SANITIZE_FLAGS := -fsanitize=address -fsanitize=undefined \
@@ -241,8 +252,11 @@ $(HOST_DIR)/%.o: %.cpp
 $(HOST_DIR)/run-tests: $(TEST_OBJS)
 	$(HOST_CXX) $(HOST_FLAGS) $(TEST_OBJS) -o $@ $(ENGINE_LIBS) -lpthread
 
+# FIXTURES_FROM=dir: copy documents made elsewhere (a Renku build machine
+# without Python and Pillow).
 $(FIXTURES): tools/make-test-pdfs.py
-	python3 tools/make-test-pdfs.py obj/fixtures
+	@mkdir -p obj/fixtures
+	$(if $(FIXTURES_FROM),cp $(FIXTURES_FROM)/* obj/fixtures/,python3 tools/make-test-pdfs.py obj/fixtures)
 	@touch $@
 
 test: $(HOST_DIR)/run-tests $(if $(filter mupdf,$(ENGINE)),$(FIXTURES))
