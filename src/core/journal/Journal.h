@@ -148,6 +148,19 @@ struct JournalPage {
 };
 
 
+// The lines and dots of a paper style, as Xournal++ draws them, so the
+// canvas and PDF export agree. A line with from == to is a dot (round cap).
+struct PaperLine {
+	PointF from;
+	PointF to;
+	float width = 0.5f;
+	uint32_t color = 0xff40a0ff;
+};
+
+std::vector<PaperLine> PaperRuling(const Background& background,
+	SizeF size);
+
+
 // #pragma mark - Journal
 
 
@@ -159,9 +172,13 @@ public:
 	static	Status				FromPdf(std::shared_ptr<Document> pdf,
 									std::unique_ptr<Journal>* _journal);
 	// Reads a .xopp (or old .xoj) file. A background PDF it names is
-	// opened from the path it gives, then next to the journal file.
+	// opened from the path it gives, then next to the journal file; or
+	// from pdfPath when given (a PDF the user found after it moved). A
+	// missing PDF returns kStatusNotFound, its Message() naming the path.
 	static	Status				Load(const std::string& path,
-									std::unique_ptr<Journal>* _journal);
+									std::unique_ptr<Journal>* _journal,
+									const std::string& pdfPath
+										= std::string());
 
 	// Writes a .xopp file (gzip-compressed XML). The background PDF is
 	// referenced by its path; when it has unsaved changes (OCR,
@@ -178,8 +195,7 @@ public:
 	// The .xopp file it was loaded from or last saved to; empty if none.
 			const std::string&	Path() const { return fPath; }
 			bool				IsModified() const { return fModified; }
-			void				SetModified(bool modified = true)
-									{ fModified = modified; }
+			void				SetModified(bool modified = true);
 
 	// The background PDF, if any. Rotation, straightening and OCR are done
 	// on it through Engine.h; call SyncWithPdf() afterwards.
@@ -209,6 +225,9 @@ private:
 			bool				fModified = false;
 			uint64_t			fRevision = 0;
 			std::shared_ptr<Document> fPdf;
+			// The /Rotate of each PDF page when last synced, so that
+			// SyncWithPdf() knows which way a page turned.
+			std::vector<int>	fPdfRotations;
 			std::vector<JournalPage> fPages;
 };
 
@@ -243,7 +262,8 @@ public:
 
 			bool				CanUndo() const;
 			bool				CanRedo() const;
-			std::string			UndoLabel() const;	// "Undo pen stroke"
+			// "Undo pen stroke"; empty when there is nothing to undo.
+			std::string			UndoLabel() const;
 			std::string			RedoLabel() const;
 	// Return the page indexes that changed (all for a structural step).
 			std::vector<int>	Undo(Journal& journal);
