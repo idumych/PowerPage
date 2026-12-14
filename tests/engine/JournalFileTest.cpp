@@ -560,6 +560,7 @@ TEST(JournalExportPdf)
 	exported = fixtures::Open(path);
 	CHECK(exported && exported->PageCount() == 1);
 	CHECK_EQ(journal->ExportPdf(pdf->Path()).Code(), kStatusBadValue);
+	CHECK_EQ(journal->ExportPdf("./" + pdf->Path()).Code(), kStatusBadValue);
 	CHECK_EQ(journal->ExportPdf(path, {9}).Code(), kStatusBadValue);
 }
 

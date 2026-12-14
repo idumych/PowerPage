@@ -16,8 +16,10 @@
 #include "EngineInternal.h"
 #include "Journal.h"
 
+#include <climits>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 
@@ -371,6 +373,19 @@ DrawPage(fz_context* ctx, pdf_document* pdf, const JournalPage& page,
 
 
 bool
+SameFile(const std::string& a, const std::string& b)
+{
+	if (a == b)
+		return true;
+	char realA[PATH_MAX];
+	char realB[PATH_MAX];
+	return realpath(a.c_str(), realA) != nullptr
+		&& realpath(b.c_str(), realB) != nullptr
+		&& strcmp(realA, realB) == 0;
+}
+
+
+bool
 HasVisibleElements(const JournalPage& page)
 {
 	for (const Layer& layer : page.layers) {
@@ -443,7 +458,7 @@ Journal::ExportPdf(const std::string& path, const std::vector<int>& pages)
 			return Status(kStatusBadValue);
 	}
 	// Export never overwrites the PDF being annotated.
-	if (fPdf != nullptr && fPdf->Path() == path)
+	if (fPdf != nullptr && SameFile(fPdf->Path(), path))
 		return Status(kStatusBadValue, "The export would replace the "
 			"background PDF; choose another name.");
 
