@@ -468,20 +468,18 @@ TEST(JournalMissingPdf)
 	pdf.reset();
 	remove(pdfPath.c_str());
 
-	std::string missing;
-	Status status = Journal::Load(path, "", &journal, &missing);
+	Status status = Journal::Load(path, &journal);
 	CHECK_EQ(status.Code(), kStatusNotFound);
-	CHECK(missing.find("elsewhere/lost.pdf") != std::string::npos);
-	CHECK(status.Message().find("lost.pdf") != std::string::npos);
+	CHECK(status.Message().find("elsewhere/lost.pdf") != std::string::npos);
 	CHECK(journal == nullptr);
 
 	// The user found it.
 	std::string found = fixtures::Copy("text.pdf", "found.pdf");
-	CHECK(Journal::Load(path, found, &journal, &missing).Ok());
+	CHECK(Journal::Load(path, &journal, found).Ok());
 	CHECK(journal && journal->Pdf() && journal->Pdf()->Path() == found);
-	CHECK(missing.empty());
-	status = Journal::Load(path, kWork + "nope.pdf", &journal, &missing);
+	status = Journal::Load(path, &journal, kWork + "nope.pdf");
 	CHECK_EQ(status.Code(), kStatusNotFound);
+	CHECK(status.Message().find("nope.pdf") != std::string::npos);
 
 	// A PDF moved along with the journal is found by its name.
 	fixtures::Copy("text.pdf", "moved/lost.pdf");
@@ -525,8 +523,11 @@ TEST(JournalExportPdf)
 	journal->Pages()[2].background.kind = kBackgroundImage;
 	journal->Pages()[2].background.png = kPng;
 
+	// The shell exports a copy on a worker thread; it shares the PDF.
+	std::unique_ptr<Journal> copy(new Journal(*journal));
+	CHECK(copy->Pdf() == journal->Pdf());
 	std::string path = kWork + "export.pdf";
-	CHECK(journal->ExportPdf(path).Ok());
+	CHECK(copy->ExportPdf(path).Ok());
 	CHECK(!Exists(path + ".powerpage-tmp"));
 	auto exported = fixtures::Open(path);
 	CHECK(exported != nullptr);

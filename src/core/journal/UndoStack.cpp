@@ -84,14 +84,14 @@ UndoStack::CanRedo() const
 std::string
 UndoStack::UndoLabel() const
 {
-	return CanUndo() ? "Undo " + fSteps[fNext - 1].label : "Undo";
+	return CanUndo() ? "Undo " + fSteps[fNext - 1].label : "";
 }
 
 
 std::string
 UndoStack::RedoLabel() const
 {
-	return CanRedo() ? "Redo " + fSteps[fNext].label : "Redo";
+	return CanRedo() ? "Redo " + fSteps[fNext].label : "";
 }
 
 

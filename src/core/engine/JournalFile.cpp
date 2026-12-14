@@ -658,20 +658,11 @@ FindPdf(const std::string& journalPath, const PdfReference& reference)
 
 
 Status
-Journal::Load(const std::string& path, std::unique_ptr<Journal>* _journal)
-{
-	return Load(path, "", _journal);
-}
-
-
-Status
-Journal::Load(const std::string& path, const std::string& pdfPath,
-	std::unique_ptr<Journal>* _journal, std::string* _missingPdf)
+Journal::Load(const std::string& path, std::unique_ptr<Journal>* _journal,
+	const std::string& pdfPath)
 {
 	if (_journal == nullptr)
 		return Status(kStatusBadValue);
-	if (_missingPdf != nullptr)
-		_missingPdf->clear();
 	std::string data;
 	if (!FileExists(path) || !ReadFile(path, &data))
 		return Status(kStatusNotFound, "The file \"" + path
@@ -719,8 +710,6 @@ Journal::Load(const std::string& path, const std::string& pdfPath,
 		if (!FileExists(found)) {
 			std::string missing = pdfPath.empty()
 				? pdfReference.filename : pdfPath;
-			if (_missingPdf != nullptr)
-				*_missingPdf = missing;
 			return Status(kStatusNotFound, "The background PDF \"" + missing
 				+ "\" could not be found.");
 		}

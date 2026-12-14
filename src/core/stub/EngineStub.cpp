@@ -676,18 +676,9 @@ EngineDescription()
 
 
 Status
-Journal::Load(const std::string& path, std::unique_ptr<Journal>* _journal)
+Journal::Load(const std::string& /*path*/,
+	std::unique_ptr<Journal>* /*_journal*/, const std::string& /*pdfPath*/)
 {
-	return Load(path, "", _journal);
-}
-
-
-Status
-Journal::Load(const std::string& /*path*/, const std::string& /*pdfPath*/,
-	std::unique_ptr<Journal>* /*_journal*/, std::string* _missingPdf)
-{
-	if (_missingPdf != nullptr)
-		_missingPdf->clear();
 	return Status(kStatusUnsupported);
 }
 

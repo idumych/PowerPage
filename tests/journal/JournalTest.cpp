@@ -170,6 +170,7 @@ TEST(JournalUndoStack)
 	Journal journal;
 	UndoStack undo;
 	CHECK(!undo.CanUndo() && !undo.CanRedo());
+	CHECK(undo.UndoLabel().empty() && undo.RedoLabel().empty());
 
 	undo.Begin(journal, {0}, "pen stroke");
 	journal.Pages()[0].layers[0].elements.push_back(Line(0, 0, 10, 10));

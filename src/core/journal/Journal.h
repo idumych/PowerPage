@@ -172,17 +172,13 @@ public:
 	static	Status				FromPdf(std::shared_ptr<Document> pdf,
 									std::unique_ptr<Journal>* _journal);
 	// Reads a .xopp (or old .xoj) file. A background PDF it names is
-	// opened from the path it gives, then next to the journal file.
+	// opened from the path it gives, then next to the journal file; or
+	// from pdfPath when given (a PDF the user found after it moved). A
+	// missing PDF returns kStatusNotFound, its Message() naming the path.
 	static	Status				Load(const std::string& path,
-									std::unique_ptr<Journal>* _journal);
-	// The same, opening the background PDF from pdfPath instead (empty =
-	// the path the file names): for a PDF the user found after it moved.
-	// When the background PDF can't be found, returns kStatusNotFound and
-	// sets _missingPdf to the path the file names.
-	static	Status				Load(const std::string& path,
-									const std::string& pdfPath,
 									std::unique_ptr<Journal>* _journal,
-									std::string* _missingPdf = nullptr);
+									const std::string& pdfPath
+										= std::string());
 
 	// Writes a .xopp file (gzip-compressed XML). The background PDF is
 	// referenced by its path; when it has unsaved changes (OCR,
@@ -266,7 +262,8 @@ public:
 
 			bool				CanUndo() const;
 			bool				CanRedo() const;
-			std::string			UndoLabel() const;	// "Undo pen stroke"
+			// "Undo pen stroke"; empty when there is nothing to undo.
+			std::string			UndoLabel() const;
 			std::string			RedoLabel() const;
 	// Return the page indexes that changed (all for a structural step).
 			std::vector<int>	Undo(Journal& journal);
