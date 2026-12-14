@@ -14,6 +14,7 @@
 // run as a black box; no Xournal++ code was read.
 
 #include "EngineInternal.h"
+#include "CanvasGeometry.h"
 #include "Journal.h"
 
 #include <climits>
@@ -105,7 +106,17 @@ Painter::Page(const JournalPage& page, bool background)
 			_Image(paper.png, {0, 0, page.size.width, page.size.height});
 
 		// The ruling, lines of the same look in one path.
-		std::vector<PaperLine> lines = PaperRuling(paper, page.size);
+		// Dots become zero-length lines, which round caps draw as dots.
+		PaperRuling ruling;
+		ComputePaperRuling(paper, page.size, &ruling);
+		std::vector<PaperLine> lines = ruling.lines;
+		for (const PaperDot& dot : ruling.dots) {
+			PaperLine line;
+			line.a = line.b = dot.center;
+			line.width = dot.diameter;
+			line.color = dot.color;
+			lines.push_back(line);
+		}
 		for (size_t i = 0; i < lines.size();) {
 			size_t end = i + 1;
 			while (end < lines.size() && lines[end].width == lines[i].width
@@ -115,14 +126,13 @@ Painter::Page(const JournalPage& page, bool background)
 			StrokeStateRef state;
 			float rgb[3];
 			ToRgb(lines[i].color, rgb);
-			bool dots = lines[i].from.x == lines[i].to.x
-				&& lines[i].from.y == lines[i].to.y;
+			bool dots = lines[i].a.x == lines[i].b.x
+				&& lines[i].a.y == lines[i].b.y;
 			Mu(ctx, [&] {
 				*path.Out() = fz_new_path(ctx);
 				for (size_t k = i; k < end; k++) {
-					fz_moveto(ctx, path.Get(), lines[k].from.x,
-						lines[k].from.y);
-					fz_lineto(ctx, path.Get(), lines[k].to.x, lines[k].to.y);
+					fz_moveto(ctx, path.Get(), lines[k].a.x, lines[k].a.y);
+					fz_lineto(ctx, path.Get(), lines[k].b.x, lines[k].b.y);
 				}
 				*state.Out() = fz_new_stroke_state(ctx);
 				state->linewidth = lines[i].width;

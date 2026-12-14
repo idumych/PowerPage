@@ -148,19 +148,6 @@ struct JournalPage {
 };
 
 
-// The lines and dots of a paper style, as Xournal++ draws them, so the
-// canvas and PDF export agree. A line with from == to is a dot (round cap).
-struct PaperLine {
-	PointF from;
-	PointF to;
-	float width = 0.5f;
-	uint32_t color = 0xff40a0ff;
-};
-
-std::vector<PaperLine> PaperRuling(const Background& background,
-	SizeF size);
-
-
 // #pragma mark - Journal
 
 
