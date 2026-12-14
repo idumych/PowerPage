@@ -12,6 +12,7 @@
 // Build with ENGINE=stub (the default until the real engine lands).
 
 #include "Engine.h"
+#include "Journal.h"
 
 #include <chrono>
 #include <cmath>
@@ -664,6 +665,45 @@ std::string
 EngineDescription()
 {
 	return "stub";
+}
+
+
+// #pragma mark - Journal files
+
+
+// Reading and writing .xopp and exporting need MuPDF (XML, deflate, PDF
+// writing); the rest of the journal is portable and works here.
+
+
+Status
+Journal::Load(const std::string& path, std::unique_ptr<Journal>* _journal)
+{
+	return Load(path, "", _journal);
+}
+
+
+Status
+Journal::Load(const std::string& /*path*/, const std::string& /*pdfPath*/,
+	std::unique_ptr<Journal>* /*_journal*/, std::string* _missingPdf)
+{
+	if (_missingPdf != nullptr)
+		_missingPdf->clear();
+	return Status(kStatusUnsupported);
+}
+
+
+Status
+Journal::Save(const std::string& /*path*/)
+{
+	return Status(kStatusUnsupported);
+}
+
+
+Status
+Journal::ExportPdf(const std::string& /*path*/,
+	const std::vector<int>& /*pages*/) const
+{
+	return Status(kStatusUnsupported);
 }
 
 
