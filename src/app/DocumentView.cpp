@@ -288,6 +288,14 @@ DocumentView::DocumentView(std::unique_ptr<pp::Journal> journal,
 
 DocumentView::~DocumentView()
 {
+	// the last journal closed leaves its sidebar for the next one
+	Settings& settings = Settings::Get();
+	settings.Lock();
+	settings.SidePaneTab = fSideTabs->Selection();
+	if (IsSidePaneShown())
+		settings.SidePaneWidth = std::max(100.0f, fSideTabs->Bounds().Width());
+	settings.Unlock();
+
 	// the views use the renderer and the journal: remove them first
 	fSplit->RemoveSelf();
 	delete fSplit;
