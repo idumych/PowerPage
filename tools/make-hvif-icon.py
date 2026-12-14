@@ -134,8 +134,7 @@ def corner(x, y, dx, dy, length, width):
 
 def build():
     """PowerPage: a sheet of paper with a folded corner, grey text lines and
-    a blue scanner beam across it (text recognition). An original design,
-    not PDF-XChange's artwork."""
+    a blue scanner beam across it (text recognition). An original design."""
     styles = [
         solid(40, 40, 46, 90),                              # 0 shadow
         solid(30, 34, 44),                                  # 1 sheet outline

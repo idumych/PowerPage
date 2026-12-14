@@ -12,20 +12,20 @@
 #include <memory>
 #include <vector>
 
-#include "Engine.h"
+#include "Journal.h"
 
 
 class BBitmap;
 class Renderer;
 
 
-// Page thumbnails in one column, with page numbers. A click sends
-// kMsgGoToPage; dragging a thumbnail to another place sends kMsgMovePage
-// ("from", "to") to the target.
+// Page thumbnails in one column, with page numbers: each journal page drawn
+// by DrawJournalPage() over the Renderer's thumbnail of its PDF page, if it
+// has one. A click sends kMsgGoToPage; dragging a thumbnail to another
+// place sends kMsgMovePage ("from", "to") to the target.
 class ThumbnailView : public BView {
 public:
-								ThumbnailView(
-									std::shared_ptr<pp::Document> document,
+								ThumbnailView(pp::Journal* journal,
 									Renderer* renderer);
 	virtual						~ThumbnailView();
 
@@ -43,7 +43,7 @@ public:
 	virtual	void				ScrollTo(BPoint where);
 
 			void				SetCurrentPage(int32 page);
-			void				DocumentChanged(bool pagesMoved);
+			void				JournalChanged();
 
 private:
 			struct Entry {
@@ -58,11 +58,12 @@ private:
 			int32				_DropIndex(BPoint where) const;
 			BRect				_ThumbRect(int32 page) const;
 
-			std::shared_ptr<pp::Document> fDocument;
+			pp::Journal*		fJournal;
 			Renderer*			fRenderer;
 			BMessenger			fTarget;
 			std::vector<BRect>	fCells;
 			std::vector<pp::SizeF> fSizes;
+			// PDF thumbnails by PDF page
 			std::map<int32, Entry> fCache;
 			float				fThumbWidth;
 			float				fHeight;

@@ -34,10 +34,15 @@ Leptonica libraries and the two models.
 
 ## Clean room
 
-PowerPage is modelled on **PDF-XChange Editor** by Tracker Software Products,
-a proprietary Windows application. It is a clean-room design: it is built
-from PDF-XChange Editor's observable behaviour, public screenshots and public
-documentation only. No PDF-XChange code, icons, artwork or text are copied;
-PowerPage's icons and artwork are drawn for it. PowerPage is not affiliated
-with or endorsed by Tracker Software Products. "PDF-XChange" is their
-trademark.
+PowerPage is modelled on **Xournal++** (GPL-licensed), a note-taking and PDF
+annotation app. It is a clean-room design: it is built from Xournal++'s user
+guide, its documented file format (`.xopp`), public screenshots and running
+Xournal++ as a black box only. No Xournal++ code was read or copied, and none
+of its icons, artwork or text beyond menu-level labels; PowerPage's icons and
+artwork are drawn for it (`tools/make-toolbar-icons.py`). PowerPage is not
+affiliated with or endorsed by the Xournal++ project.
+
+Before this rework PowerPage was modelled on PDF-XChange Editor by Tracker
+Software Products, also in a clean room (behaviour, public screenshots and
+documentation only); it is not affiliated with or endorsed by Tracker
+Software Products either.

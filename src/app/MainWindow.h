@@ -11,9 +11,12 @@
 
 #include <vector>
 
+#include "JournalView.h"
+
 
 class BCardLayout;
 class BFilePanel;
+class BGroupView;
 class BMenu;
 class BMenuBar;
 class BMenuItem;
@@ -24,9 +27,11 @@ class TabBar;
 class ToolBar;
 
 
-// The one main window: menu bar, toolbar, document tabs, find bar, the
-// open documents (one DocumentView each, in a card layout) and the status
-// bar. Commands go to the active document.
+// The one main window, laid out as Xournal++'s: menu bar, two toolbar
+// rows, PowerPage's document tabs, the find bar, the open journals (one
+// DocumentView each, in a card layout) and the status bar. Keeps the tool
+// settings, which every journal shares, and sends commands to the active
+// journal.
 class MainWindow : public BWindow {
 public:
 								MainWindow(BRect frame);
@@ -38,14 +43,21 @@ public:
 
 private:
 			BMenuBar*			_BuildMenuBar();
-			ToolBar*			_BuildToolBar();
+			void				_BuildToolBars();
 			BMenuItem*			_Item(BMenu* menu, const char* label,
 									uint32 what, char shortcut = 0,
 									uint32 modifiers = 0);
+			BMenuItem*			_ToolItem(BMenu* menu, const char* label,
+									int32 tool, char shortcut = 0);
+			void				_AddWidthItems(BMenu* menu, int32 tool);
+			void				_AddLineStyleItems(BMenu* menu);
+			void				_AddAssistItems(BMenu* menu, bool shortcuts);
+			void				_UpdateMenu(BMenu* menu);
 
 			DocumentView*		_Active() const;
 			void				_OpenRefs(BMessage* message);
 			void				_Open(const entry_ref& ref);
+			void				_NewJournal();
 			void				_NewFromImages(
 									const std::vector<entry_ref>& refs);
 			void				_AddDocument(DocumentView* view);
@@ -53,15 +65,24 @@ private:
 			bool				_Close(int32 index);
 			bool				_ConfirmClose(DocumentView* view);
 			void				_ShowSavePanel();
+			void				_ShowExportPanel();
 			void				_ShowImagesPanel(uint32 what);
 			void				_HandleDrop(BMessage* message);
+			void				_SetFullscreen(bool fullscreen);
 			void				_UpdateTitle();
 			void				_UpdateStatus();
 			void				_UpdateTools();
 			void				_ShowFind(bool show);
 			void				_Find(bool backwards);
 
+	// Tools: what each journal's canvas gets, from the settings
+			ToolSettings		_ToolSettings() const;
+			void				_ToolsChanged();
+			bool				_ToolMessage(BMessage* message);
+
 			BMenuBar*			fMenuBar;
+			BGroupView*			fToolBars;
+			ToolBar*			fFileBar;
 			ToolBar*			fToolBar;
 			TabBar*				fTabBar;
 			FindBar*			fFindBar;
@@ -70,11 +91,18 @@ private:
 			StatusView*			fStatus;
 			std::vector<DocumentView*> fDocuments;
 			int32				fActive;
-			int32				fTool;
+			int32				fLastSelectTool;
 			BString				fLastFind;
 			bool				fLastFindCase;
+			bool				fFullscreen;
+			BRect				fNormalFrame;
+
+			BMenuItem*			fUndoItem;
+			BMenuItem*			fRedoItem;
+			std::vector<BMenu*>	fToolMenus;		// the toolbar's drop-downs
 
 			BFilePanel*			fSavePanel;
+			BFilePanel*			fExportPanel;
 			BFilePanel*			fImagesPanel;
 			BMenu*				fRecentMenu;
 };

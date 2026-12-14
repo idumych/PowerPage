@@ -9,6 +9,7 @@
 #include <Catalog.h>
 #include <Entry.h>
 #include <FilePanel.h>
+#include <Mime.h>
 #include <Path.h>
 
 #if __has_include(<AboutWindow.h>)
@@ -28,6 +29,37 @@
 
 const char* kAppSignature = "application/x-vnd.idumych-PowerPage";
 const char* kAppName = "PowerPage";
+const char* kXoppType = "application/x-xopp";
+const char* kXojType = "application/x-xojpp";
+
+
+// Haiku's MIME database has no journal types: install them, so that
+// Tracker knows .xopp and .xoj files and opens them with PowerPage. Types
+// already there (another app's) are left as they are.
+static void
+InstallFileTypes()
+{
+	const struct {
+		const char*	type;
+		const char*	extension;
+		const char*	description;
+	} kTypes[] = {
+		{kXoppType, "xopp", B_TRANSLATE_MARK("Xournal++ journal")},
+		{kXojType, "xoj", B_TRANSLATE_MARK("Xournal journal")},
+	};
+	for (const auto& entry : kTypes) {
+		BMimeType type(entry.type);
+		if (type.InitCheck() != B_OK || type.IsInstalled())
+			continue;
+		if (type.Install() != B_OK)
+			continue;
+		BMessage extensions;
+		extensions.AddString("extensions", entry.extension);
+		type.SetFileExtensions(&extensions);
+		type.SetShortDescription(B_TRANSLATE_NOCOLLECT(entry.description));
+		type.SetPreferredApp(kAppSignature);
+	}
+}
 
 
 App::App()
@@ -41,6 +73,7 @@ App::App()
 	settings.Load();
 	BRect frame = settings.WindowFrame;
 	settings.Unlock();
+	InstallFileTypes();
 	fWindow = new MainWindow(frame);
 }
 
@@ -55,6 +88,8 @@ void
 App::ReadyToRun()
 {
 	fWindow->Show();
+	// after the documents given on the command line or by Tracker
+	fWindow->PostMessage(kMsgNewAtStart);
 }
 
 
@@ -112,7 +147,9 @@ App::MessageReceived(BMessage* message)
 				if (!folder.IsEmpty())
 					fOpenPanel->SetPanelDirectory(folder.String());
 			}
-			fOpenPanel->Window()->SetTitle(B_TRANSLATE("Open"));
+			// Annotate PDF opens the same way: a PDF becomes a journal
+			fOpenPanel->Window()->SetTitle(message->GetBool("pdf", false)
+				? B_TRANSLATE("Annotate PDF") : B_TRANSLATE("Open"));
 			fOpenPanel->Show();
 			break;
 		}
@@ -126,9 +163,10 @@ void
 App::AboutRequested()
 {
 	BAboutWindow* about = new BAboutWindow(kAppName, kAppSignature);
-	about->AddDescription(B_TRANSLATE("A PDF editor with text recognition "
-		"and automatic straightening of scanned pages. Modelled on PDF-XChange "
-		"Editor; not affiliated with Tracker Software."));
+	about->AddDescription(B_TRANSLATE("Note-taking and PDF annotation, with "
+		"text recognition and automatic straightening of scanned pages. "
+		"Modelled on Xournal++ (a clean-room design); not affiliated with or "
+		"endorsed by the Xournal++ project."));
 	about->AddCopyright(2026, "Ian Dumych");
 	BString engine = B_TRANSLATE("Engine: %engine%");
 	engine.ReplaceFirst("%engine%", pp::EngineDescription().c_str());

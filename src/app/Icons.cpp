@@ -51,5 +51,5 @@ int32
 ToolbarIconSize()
 {
 	float size = be_plain_font->Size();
-	return size <= 12 ? 22 : (int32)(size * 22 / 12 + 0.5f);
+	return size <= 12 ? 24 : (int32)(size * 24 / 12 + 0.5f);
 }

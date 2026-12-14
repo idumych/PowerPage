@@ -10,6 +10,8 @@
 #include <Button.h>
 #include <Catalog.h>
 #include <CheckBox.h>
+#include <ColorControl.h>
+#include <Font.h>
 #include <GroupView.h>
 #include <LayoutBuilder.h>
 #include <ListView.h>
@@ -18,6 +20,7 @@
 #include <PopUpMenu.h>
 #include <RadioButton.h>
 #include <ScrollView.h>
+#include <Slider.h>
 #include <StringView.h>
 #include <TextControl.h>
 
@@ -33,6 +36,38 @@
 static const uint32 kMsgRangeToggled = 'RgTg';
 static const uint32 kMsgOk = 'DgOk';
 static const uint32 kMsgLanguagesChanged = 'LgCh';
+static const uint32 kMsgFormatChosen = 'FmCh';
+static const uint32 kMsgColorChanged = 'ClCh';
+
+static const float kPointsPerMillimetre = 72 / 25.4f;
+
+
+// Cancel and the action button, right-aligned; the action is the default.
+static BGroupLayout*
+ButtonRow(const char* action)
+{
+	BButton* cancel = new BButton("cancel", B_TRANSLATE("Cancel"),
+		new BMessage(B_QUIT_REQUESTED));
+	BButton* ok = new BButton("ok", action, new BMessage(kMsgOk));
+	BGroupLayout* row;
+	BLayoutBuilder::Group<>(B_HORIZONTAL)
+		.GetLayout(&row)
+		.AddGlue()
+		.Add(cancel)
+		.Add(ok);
+	return row;
+}
+
+
+static BWindow*
+DialogWindow(BWindow* window, BWindow* parent)
+{
+	if (BButton* ok = dynamic_cast<BButton*>(window->FindView("ok")))
+		ok->MakeDefault(true);
+	window->AddToSubset(parent);
+	window->CenterIn(parent->Frame());
+	return window;
+}
 
 
 // #pragma mark - PageRangeBox
@@ -242,7 +277,7 @@ PagesDialog::MessageReceived(BMessage* message)
 OcrDialog::OcrDialog(BWindow* parent, int32 currentPage, int32 pageCount,
 	BMessenger target, const char* range)
 	:
-	BWindow(BRect(0, 0, 360, 400), B_TRANSLATE("OCR pages"),
+	BWindow(BRect(0, 0, 360, 400), B_TRANSLATE("Recognise text (OCR)"),
 		B_TITLED_WINDOW_LOOK, B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE
 			| B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
 	fTarget(target)
@@ -381,7 +416,7 @@ OcrDialog::MessageReceived(BMessage* message)
 				languages << fCodes[i].c_str();
 			}
 			if (languages.IsEmpty()) {
-				BAlert* alert = new BAlert(B_TRANSLATE("OCR pages"),
+				BAlert* alert = new BAlert(B_TRANSLATE("Recognise text (OCR)"),
 					B_TRANSLATE("Choose at least one language."),
 					B_TRANSLATE("OK"));
 				alert->Go(NULL);
@@ -404,6 +439,355 @@ OcrDialog::MessageReceived(BMessage* message)
 			settings.Unlock();
 
 			fTarget.SendMessage(&run);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}
+
+
+// #pragma mark - PaperFormatDialog
+
+
+namespace {
+
+struct PaperSize {
+	const char*	name;
+	float		width;		// points
+	float		height;
+};
+
+// Portrait; Landscape swaps them
+const PaperSize kPaperSizes[] = {
+	{"A3", 841.88976f, 1190.5512f},
+	{"A4", 595.27559f, 841.88976f},
+	{"A5", 419.52756f, 595.27559f},
+	{"US Letter", 612, 792},
+	{"US Legal", 612, 1008},
+};
+
+}	// namespace
+
+
+PaperFormatDialog::PaperFormatDialog(BWindow* parent, float width,
+	float height, BMessenger target)
+	:
+	BWindow(BRect(0, 0, 300, 200), B_TRANSLATE("Paper format"),
+		B_TITLED_WINDOW_LOOK, B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE
+			| B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
+	fTarget(target)
+{
+	BPopUpMenu* menu = new BPopUpMenu(B_TRANSLATE("Custom"));
+	for (int32 i = 0; i < (int32)B_COUNT_OF(kPaperSizes); i++) {
+		for (int32 landscape = 0; landscape < 2; landscape++) {
+			BString label = kPaperSizes[i].name;
+			label << (landscape ? B_TRANSLATE(", landscape")
+				: B_TRANSLATE(", portrait"));
+			BMessage* message = new BMessage(kMsgFormatChosen);
+			message->AddFloat("width", landscape ? kPaperSizes[i].height
+				: kPaperSizes[i].width);
+			message->AddFloat("height", landscape ? kPaperSizes[i].width
+				: kPaperSizes[i].height);
+			menu->AddItem(new BMenuItem(label, message));
+		}
+	}
+	fFormat = new BMenuField("format", B_TRANSLATE("Format:"), menu);
+	fWidth = new BTextControl("width", B_TRANSLATE("Width (mm):"), "",
+		NULL);
+	fHeight = new BTextControl("height", B_TRANSLATE("Height (mm):"), "",
+		NULL);
+	for (BTextControl* control : {fWidth, fHeight}) {
+		for (uint32 c = 0; c < 256; c++) {
+			if ((c < '0' || c > '9') && c != '.' && c != ',')
+				control->TextView()->DisallowChar(c);
+		}
+	}
+	_SetSize(width, height);
+
+	BGridLayout* grid;
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.AddGrid()
+			.GetLayout(&grid)
+			.AddMenuField(fFormat, 0, 0)
+			.AddTextControl(fWidth, 0, 1)
+			.AddTextControl(fHeight, 0, 2)
+		.End()
+		.Add(ButtonRow(B_TRANSLATE("Apply")));
+	DialogWindow(this, parent);
+}
+
+
+void
+PaperFormatDialog::_SetSize(float width, float height)
+{
+	BString text;
+	text.SetToFormat("%.1f", width / kPointsPerMillimetre);
+	fWidth->SetText(text);
+	text.SetToFormat("%.1f", height / kPointsPerMillimetre);
+	fHeight->SetText(text);
+	BMenu* menu = fFormat->Menu();
+	for (int32 i = 0; BMenuItem* item = menu->ItemAt(i); i++) {
+		item->SetMarked(fabsf(item->Message()->GetFloat("width", 0) - width)
+				< 1
+			&& fabsf(item->Message()->GetFloat("height", 0) - height) < 1);
+	}
+}
+
+
+void
+PaperFormatDialog::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgFormatChosen:
+			_SetSize(message->GetFloat("width", 595),
+				message->GetFloat("height", 842));
+			break;
+		case kMsgOk:
+		{
+			BString width = fWidth->Text();
+			BString height = fHeight->Text();
+			width.ReplaceAll(',', '.');
+			height.ReplaceAll(',', '.');
+			float w = atof(width) * kPointsPerMillimetre;
+			float h = atof(height) * kPointsPerMillimetre;
+			// 1 cm to 2 m: more is a typing mistake
+			if (w < 28 || h < 28 || w > 5670 || h > 5670) {
+				BAlert* alert = new BAlert(Title(), B_TRANSLATE("Type a width "
+					"and height between 10 and 2000 mm."), B_TRANSLATE("OK"),
+					NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+				alert->Go(NULL);
+				break;
+			}
+			BMessage chosen(kMsgPaperFormatChosen);
+			chosen.AddFloat("width", w);
+			chosen.AddFloat("height", h);
+			fTarget.SendMessage(&chosen);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}
+
+
+// #pragma mark - ColorDialog
+
+
+ColorDialog::ColorDialog(BWindow* parent, const char* title, uint32 color,
+	BMessenger target, uint32 what)
+	:
+	BWindow(BRect(0, 0, 300, 200), title, B_TITLED_WINDOW_LOOK,
+		B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE | B_NOT_RESIZABLE
+			| B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
+	fTarget(target),
+	fWhat(what)
+{
+	fColor = new BColorControl(B_ORIGIN, B_CELLS_32x8, 7, "color",
+		new BMessage(kMsgColorChanged));
+	fColor->SetValue(make_color((color >> 16) & 0xff, (color >> 8) & 0xff,
+		color & 0xff));
+	fSample = new BView("sample", B_WILL_DRAW);
+	fSample->SetExplicitSize(BSize(48, 48));
+	fSample->SetViewColor(fColor->ValueAsColor());
+
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.AddGroup(B_HORIZONTAL)
+			.Add(fColor)
+			.Add(fSample)
+		.End()
+		.Add(ButtonRow(B_TRANSLATE("OK")));
+	DialogWindow(this, parent);
+}
+
+
+void
+ColorDialog::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgColorChanged:
+			fSample->SetViewColor(fColor->ValueAsColor());
+			fSample->Invalidate();
+			break;
+		case kMsgOk:
+		{
+			rgb_color color = fColor->ValueAsColor();
+			BMessage chosen(fWhat);
+			chosen.AddUInt32("color", 0xff000000u | ((uint32)color.red << 16)
+				| ((uint32)color.green << 8) | color.blue);
+			fTarget.SendMessage(&chosen);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}
+
+
+// #pragma mark - TextDialog
+
+
+TextDialog::TextDialog(BWindow* parent, const char* title, const char* label,
+	const char* text, const char* action, BMessenger target, uint32 what)
+	:
+	BWindow(BRect(0, 0, 300, 100), title, B_TITLED_WINDOW_LOOK,
+		B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE | B_NOT_V_RESIZABLE
+			| B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
+	fTarget(target),
+	fWhat(what)
+{
+	fText = new BTextControl("text", label, text, NULL);
+	fText->SetExplicitMinSize(BSize(fText->StringWidth("m") * 24,
+		B_SIZE_UNSET));
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.Add(fText)
+		.Add(ButtonRow(action));
+	fText->MakeFocus(true);
+	fText->TextView()->SelectAll();
+	DialogWindow(this, parent);
+}
+
+
+void
+TextDialog::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgOk:
+		{
+			BMessage chosen(fWhat);
+			chosen.AddString("text", fText->Text());
+			fTarget.SendMessage(&chosen);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}
+
+
+// #pragma mark - FontDialog
+
+
+FontDialog::FontDialog(BWindow* parent, const char* family, float size,
+	BMessenger target)
+	:
+	BWindow(BRect(0, 0, 300, 100), B_TRANSLATE("Text font"),
+		B_TITLED_WINDOW_LOOK, B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE
+			| B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
+	fTarget(target)
+{
+	// the journal stores a family name, as .xopp does; "Sans" is
+	// Xournal++'s default, which the system's own sans serif stands for
+	BPopUpMenu* menu = new BPopUpMenu("family");
+	int32 count = count_font_families();
+	bool found = false;
+	for (int32 i = 0; i < count; i++) {
+		font_family name;
+		uint32 flags;
+		if (get_font_family(i, &name, &flags) != B_OK)
+			continue;
+		BMenuItem* item = new BMenuItem(name, NULL);
+		if (strcmp(name, family) == 0) {
+			item->SetMarked(true);
+			found = true;
+		}
+		menu->AddItem(item);
+	}
+	if (!found) {
+		BMenuItem* item = new BMenuItem(family, NULL);
+		item->SetMarked(true);
+		menu->AddItem(item, 0);
+	}
+	fFamily = new BMenuField("family", B_TRANSLATE("Font:"), menu);
+	BString text;
+	text.SetToFormat("%g", size);
+	fSize = new BTextControl("size", B_TRANSLATE("Size:"), text, NULL);
+	for (uint32 c = 0; c < 256; c++) {
+		if ((c < '0' || c > '9') && c != '.')
+			fSize->TextView()->DisallowChar(c);
+	}
+
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.AddGrid()
+			.AddMenuField(fFamily, 0, 0)
+			.AddTextControl(fSize, 0, 1)
+		.End()
+		.Add(ButtonRow(B_TRANSLATE("OK")));
+	DialogWindow(this, parent);
+}
+
+
+void
+FontDialog::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgOk:
+		{
+			float size = atof(fSize->Text());
+			if (size < 2 || size > 400) {
+				BAlert* alert = new BAlert(Title(), B_TRANSLATE("Type a size "
+					"between 2 and 400 points."), B_TRANSLATE("OK"), NULL,
+					NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+				alert->Go(NULL);
+				break;
+			}
+			BMenuItem* item = fFamily->Menu()->FindMarked();
+			BMessage chosen(kMsgFontChosen);
+			chosen.AddString("family", item != NULL ? item->Label() : "Sans");
+			chosen.AddFloat("size", size);
+			fTarget.SendMessage(&chosen);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}
+
+
+// #pragma mark - OpacityDialog
+
+
+OpacityDialog::OpacityDialog(BWindow* parent, int32 alpha, BMessenger target)
+	:
+	BWindow(BRect(0, 0, 300, 100), B_TRANSLATE("Fill opacity"),
+		B_TITLED_WINDOW_LOOK, B_MODAL_SUBSET_WINDOW_FEEL, B_NOT_ZOOMABLE
+			| B_NOT_V_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS
+			| B_CLOSE_ON_ESCAPE),
+	fTarget(target)
+{
+	fSlider = new BSlider("opacity", B_TRANSLATE("Opacity of the fill:"),
+		NULL, 1, 255, B_HORIZONTAL);
+	fSlider->SetLimitLabels(B_TRANSLATE("Clear"), B_TRANSLATE("Opaque"));
+	fSlider->SetHashMarks(B_HASH_MARKS_BOTTOM);
+	fSlider->SetHashMarkCount(5);
+	fSlider->SetValue(alpha);
+	fSlider->SetExplicitMinSize(BSize(240, B_SIZE_UNSET));
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.Add(fSlider)
+		.Add(ButtonRow(B_TRANSLATE("OK")));
+	DialogWindow(this, parent);
+}
+
+
+void
+OpacityDialog::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgOk:
+		{
+			BMessage chosen(kMsgFillOpacityChosen);
+			chosen.AddInt32("alpha", fSlider->Value());
+			fTarget.SendMessage(&chosen);
 			Quit();
 			break;
 		}

@@ -24,11 +24,33 @@ public:
 			status_t			Save();
 
 			BRect				WindowFrame;
+			bool				ShowToolbars;
 			bool				ShowSidePane;
 			float				SidePaneWidth;
 			int32				SidePaneTab;
 			int32				ZoomMode;
 			float				Zoom;
+
+	// Tools: each drawing tool keeps its own colour and thickness, as in
+	// Xournal++. Colours 0xAARRGGBB, thicknesses width_level.
+			int32				Tool;
+			uint32				PenColor;
+			uint32				HighlighterColor;
+			uint32				TextColor;
+			uint32				CustomColor;	// the palette's last swatch
+			int32				PenWidth;
+			int32				HighlighterWidth;
+			int32				EraserWidth;
+			int32				PenLineStyle;
+			int32				PenAssist;
+			int32				HighlighterAssist;
+			bool				PenFill;
+			bool				HighlighterFill;
+			int32				FillAlpha;
+			int32				EraserMode;
+			BString				Font;
+			float				FontSize;
+
 			BString				OcrLanguages;	// "eng+deu"
 			int32				OcrDpi;
 			bool				OcrStraightenFirst;

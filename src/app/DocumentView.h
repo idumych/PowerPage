@@ -11,54 +11,62 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
-#include "Engine.h"
+#include "Journal.h"
 
 
-class BButton;
 class BGroupView;
 class BOutlineListView;
 class BSlider;
 class BSplitView;
 class BStringView;
 class BTabView;
-class BTextView;
-class PageView;
+class JournalView;
+class LayersView;
 class Renderer;
 class ThumbnailView;
 
 
-// One open document: the side pane (thumbnails, bookmarks, recognised
-// text), the page view and the straighten bar. Runs the document's jobs
-// (OCR, straightening, rotation, saving) and its searches off the window
-// thread. Tells the window about changes with kMsgPageChanged,
-// kMsgZoomChanged, kMsgDocumentChanged, kMsgSelectionChanged and
+// One open journal: the sidebar (Pages, Outline, Layers, laid out as
+// Xournal++'s), the canvas (JournalView) and PowerPage's straighten bar.
+// Carries out the Journal menu's page, paper and layer commands, undoably
+// through the canvas's undo history, and runs the jobs on the background
+// PDF (OCR, straightening) and its searches off the window thread. Tells
+// the window about changes with kMsgDocumentChanged, kMsgSearchDone and
 // kMsgStatusText (all with "source" = this).
 class DocumentView : public BView {
 public:
 								DocumentView(
-									std::shared_ptr<pp::Document> document,
-									const char* name);
+									std::unique_ptr<pp::Journal> journal,
+									const char* title);
 	virtual						~DocumentView();
 
 	virtual	void				AttachedToWindow();
 	virtual	void				MessageReceived(BMessage* message);
 
-			std::shared_ptr<pp::Document> Document() const
-									{ return fDocument; }
-			PageView*			Pages() const { return fPageView; }
+			pp::Journal*		Journal() const { return fJournal.get(); }
+			JournalView*		Canvas() const { return fCanvas; }
+	// The tab's name, with "*" in front while there are unsaved changes
 			BString				Title() const;
 			void				SetTitle(const char* title)
 									{ fTitle = title; }
+	// The name without "*" or an extension ("Untitled", "lecture")
+			BString				BaseName() const;
 			bool				IsBusy() const { return fBusy; }
+
+			int32				CurrentPage() const;
+			int32				PageCount() const;
+	// The current page's layer that new elements go to
+			int32				CurrentLayer() const;
 
 			void				ShowSidePane(bool show);
 			bool				IsSidePaneShown() const;
-			void				ShowPaneTab(int32 tab);
 
-	// Searching: hits for query, starting at the current page; Next/
-	// Previous step through them.
+	// Searching the background PDF's text (with its recognised text):
+	// hits for query, starting at the current page; Next/Previous step
+	// through them.
 			void				Find(const BString& query, bool caseSensitive,
 									bool backwards);
 			void				ClearFind();
@@ -66,43 +74,62 @@ public:
 			int32				CurrentHit() const { return fCurrentHit; }
 			bool				IsSearching() const { return fSearching; }
 
-	// "3 of 4 pages have text" etc. for the status bar
-			BString				TextState() const;
-
-			void				InsertImages(const std::vector<BString>& paths,
+	// Images as new pages from index on (scans: added to the background
+	// PDF, so that they can be straightened and recognised), or as image
+	// elements on the current page
+			void				InsertImagePages(
+									const std::vector<BString>& paths,
 									int32 index);
+			void				InsertImages(
+									const std::vector<BString>& paths);
+
+	// Saves as .xopp (path NULL: where it came from)
 			status_t			Save(const char* path);
+			void				ExportPdf(const char* path);
+			void				Print();
+
+	// Journal pages -> the background PDF's pages they show, and back
+			std::vector<int>	PdfPages(const std::vector<int>& pages) const;
+			int32				JournalPage(int pdfPage) const;
 
 private:
 			void				_Notify(uint32 what);
-			void				_DocumentChanged(bool pagesMoved);
-			void				_UpdateTextPane();
+			void				_Report(const BString& text);
+			void				_Changed(bool structural);
+			void				_UpdateLayers();
 			void				_LoadOutline();
+			void				_PageOperation(const char* label,
+									std::function<void()> change,
+									int32 goTo = -1);
+			void				_PageEdit(int32 page, const char* label,
+									std::function<void(pp::JournalPage&)>
+										change,
+									bool relayout = false);
+			void				_PdfChanged();
 			void				_StartStraighten(int32 page, float angle);
 			void				_EndStraighten(bool apply);
 			void				_RunJob(const char* title, uint32 kind,
 									std::function<pp::Status(
 										pp::ProgressFunc)> work,
-									bool pagesMoved = false);
+									BMessage* extra = NULL);
 			void				_JobDone(BMessage* message);
-			void				_Report(const BString& text);
 			std::function<pp::Status(pp::ProgressFunc)>
 									_KeepingTrackOfText(
-										const std::vector<int>& pages,
+										const std::vector<int>& pdfPages,
 										std::function<pp::Status(
 											pp::ProgressFunc)> work);
 
-			std::shared_ptr<pp::Document> fDocument;
+			std::unique_ptr<pp::Journal> fJournal;
 			Renderer*			fRenderer;
 			BString				fTitle;
 
 			BSplitView*			fSplit;
 			BTabView*			fSideTabs;
 			ThumbnailView*		fThumbnails;
+			BView*				fPagesPane;
 			BOutlineListView*	fOutline;
-			BTextView*			fTextView;
-			BStringView*		fTextInfo;
-			PageView*			fPageView;
+			LayersView*			fLayers;
+			JournalView*		fCanvas;
 
 			BGroupView*			fStraightenBar;
 			BStringView*		fStraightenLabel;
@@ -118,7 +145,7 @@ private:
 			std::vector<pp::SearchHit> fHits;
 			int32				fCurrentHit;
 			bool				fPendingBackwards;
-			// pages whose OCR text the last straightening removed
+			// PDF pages whose OCR text the last straightening removed
 			std::shared_ptr<std::vector<int> > fLostText;
 };
 

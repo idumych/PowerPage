@@ -16,7 +16,8 @@ class BBitmap;
 // doesn't own it. NULL if there is no such icon.
 const BBitmap* ToolbarIcon(const char* name, int32 size);
 
-// Toolbar icon size for the current font size (22 at 12 pt).
+// Toolbar icon size for the current font size (24 at 12 pt, as
+// Xournal++'s).
 int32 ToolbarIconSize();
 
 

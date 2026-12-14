@@ -6,17 +6,22 @@
 #define POWERPAGE_STATUS_VIEW_H
 
 #include <GroupView.h>
+#include <String.h>
+
+#include <vector>
 
 
 class BMenuField;
 class BPopUpMenu;
+class BSlider;
 class BStringView;
 class BTextControl;
 class ToolBar;
 
 
-// The bar under the pages: page navigation ("3 / 12"), a message or the
-// document's text state, and the zoom.
+// The bar under the pages, laid out as Xournal++'s: "Page [n] of m", the
+// current layer, a message, then zoom to fit, zoom out, a zoom slider with
+// the percentage, and zoom in.
 class StatusView : public BGroupView {
 public:
 								StatusView();
@@ -24,22 +29,28 @@ public:
 	virtual	void				AttachedToWindow();
 
 			void				SetPage(int32 page, int32 count);
+	// names bottom to top; current is an index into them
+			void				SetLayers(const std::vector<BString>& names,
+									int32 current);
 			void				SetZoom(float zoom, int32 mode);
 			void				SetText(const char* text);
-			void				SetDocumentState(const char* state);
 			void				SetHasDocument(bool hasDocument);
 
+	// The slider's position as a zoom factor, and back (logarithmic, so
+	// that 50 %, 100 % and 200 % are evenly spaced)
+	static	float				SliderZoom(int32 value);
+	static	int32				SliderValue(float zoom);
+
 private:
-			ToolBar*			fNavigation;
 			BTextControl*		fPage;
 			BStringView*		fCount;
+			BPopUpMenu*			fLayerMenu;
+			BMenuField*			fLayerField;
 			BStringView*		fText;
-			BStringView*		fState;
-			ToolBar*			fNext;
 			ToolBar*			fZoomButtons;
+			BSlider*			fZoomSlider;
+			BStringView*		fZoomValue;
 			ToolBar*			fZoomIn;
-			BMenuField*			fZoomField;
-			BPopUpMenu*			fZoomMenu;
 };
 
 

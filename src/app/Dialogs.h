@@ -15,9 +15,11 @@
 class BBox;
 class BButton;
 class BCheckBox;
+class BColorControl;
 class BListView;
 class BMenuField;
 class BRadioButton;
+class BSlider;
 class BStringView;
 class BTextControl;
 
@@ -48,7 +50,7 @@ private:
 };
 
 
-// Document > Rotate pages…, Auto straighten pages…, Auto rotate pages…
+// Journal > Rotate pages…, Auto straighten pages…, Auto rotate pages…
 class PagesDialog : public BWindow {
 public:
 	enum mode {
@@ -74,7 +76,7 @@ private:
 };
 
 
-// Document > OCR pages…
+// Journal > Recognise text (OCR)…
 class OcrDialog : public BWindow {
 public:
 	// range: pages to start with, e.g. "2, 5" (NULL: all pages)
@@ -94,6 +96,93 @@ private:
 			BCheckBox*			fSkipText;
 			BButton*			fRecognise;
 			std::vector<std::string> fCodes;
+};
+
+
+// Journal > Paper format…: a standard size or width and height in
+// millimetres. Sends kMsgPaperFormatChosen ("width", "height" in points).
+class PaperFormatDialog : public BWindow {
+public:
+								PaperFormatDialog(BWindow* parent,
+									float width, float height,
+									BMessenger target);
+
+	virtual	void				MessageReceived(BMessage* message);
+
+private:
+			void				_SetSize(float width, float height);
+
+			BMessenger			fTarget;
+			BMenuField*			fFormat;
+			BTextControl*		fWidth;
+			BTextControl*		fHeight;
+};
+
+
+// A colour picker (Journal > Paper colour…, the toolbar's custom colour).
+// Sends what with "color" (uint32, 0xAARRGGBB, opaque).
+class ColorDialog : public BWindow {
+public:
+								ColorDialog(BWindow* parent,
+									const char* title, uint32 color,
+									BMessenger target, uint32 what);
+
+	virtual	void				MessageReceived(BMessage* message);
+
+private:
+			BMessenger			fTarget;
+			uint32				fWhat;
+			BColorControl*		fColor;
+			BView*				fSample;
+};
+
+
+// One line of text (Journal > Rename layer…). Sends what with "text".
+class TextDialog : public BWindow {
+public:
+								TextDialog(BWindow* parent,
+									const char* title, const char* label,
+									const char* text, const char* action,
+									BMessenger target, uint32 what);
+
+	virtual	void				MessageReceived(BMessage* message);
+
+private:
+			BMessenger			fTarget;
+			uint32				fWhat;
+			BTextControl*		fText;
+};
+
+
+// Tools > Text font…: a font family and a size. Sends kMsgFontChosen
+// ("family", "size").
+class FontDialog : public BWindow {
+public:
+								FontDialog(BWindow* parent,
+									const char* family, float size,
+									BMessenger target);
+
+	virtual	void				MessageReceived(BMessage* message);
+
+private:
+			BMessenger			fTarget;
+			BMenuField*			fFamily;
+			BTextControl*		fSize;
+};
+
+
+// Pen options > Fill opacity…: how opaque a filled shape's inside is.
+// Sends kMsgFillOpacityChosen ("alpha" int32, 0-255).
+class OpacityDialog : public BWindow {
+public:
+								OpacityDialog(BWindow* parent, int32 alpha,
+									BMessenger target);
+
+	virtual	void				MessageReceived(BMessage* message);
+
+private:
+			BMessenger			fTarget;
+			BSlider*			fSlider;
 };
 
 

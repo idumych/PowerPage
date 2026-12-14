@@ -15,17 +15,17 @@
 #include <cmath>
 
 #include "Constants.h"
+#include "JournalView.h"
 #include "Renderer.h"
 
 
 static const float kMargin = 10;
 
 
-ThumbnailView::ThumbnailView(std::shared_ptr<pp::Document> document,
-	Renderer* renderer)
+ThumbnailView::ThumbnailView(pp::Journal* journal, Renderer* renderer)
 	:
 	BView("thumbnails", B_WILL_DRAW | B_FRAME_EVENTS | B_FULL_UPDATE_ON_RESIZE),
-	fDocument(document),
+	fJournal(journal),
 	fRenderer(renderer),
 	fThumbWidth(100),
 	fHeight(0),
@@ -64,10 +64,11 @@ ThumbnailView::FrameResized(float width, float height)
 void
 ThumbnailView::_Layout()
 {
-	int32 count = fDocument->PageCount();
+	const std::vector<pp::JournalPage>& pages = fJournal->Pages();
+	int32 count = pages.size();
 	fSizes.resize(count);
 	for (int32 i = 0; i < count; i++)
-		fDocument->PageSize(i, &fSizes[i]);
+		fSizes[i] = pages[i].size;
 
 	font_height fh;
 	GetFontHeight(&fh);
@@ -130,22 +131,29 @@ ThumbnailView::ScrollTo(BPoint where)
 void
 ThumbnailView::_RequestVisible()
 {
-	if (Window() == NULL)
+	std::shared_ptr<pp::Document> pdf = fJournal->Pdf();
+	if (Window() == NULL || pdf == NULL)
 		return;
 	BRect bounds = Bounds().InsetByCopy(0, -Bounds().Height());
 	for (int32 page = 0; page < (int32)fCells.size(); page++) {
-		if (!fCells[page].Intersects(bounds))
+		const pp::Background& background
+			= fJournal->Pages()[page].background;
+		if (!fCells[page].Intersects(bounds)
+			|| background.kind != pp::kBackgroundPdf
+			|| background.pdfPage < 0
+			|| background.pdfPage >= pdf->PageCount())
 			continue;
 		BRect thumb = _ThumbRect(page);
 		float scale = (thumb.Width() + 1)
 			/ std::max(1.0f, fSizes[page].width);
-		uint64 revision = fDocument->PageRevision(page);
-		auto it = fCache.find(page);
+		int32 pdfPage = background.pdfPage;
+		uint64 revision = pdf->PageRevision(pdfPage);
+		auto it = fCache.find(pdfPage);
 		if (it != fCache.end() && it->second.revision == revision
 			&& fabsf(it->second.scale - scale) < 0.001f)
 			continue;
 		RenderRequest request;
-		request.page = page;
+		request.page = pdfPage;
 		request.kind = kRenderThumbnail;
 		request.scale = scale;
 		request.revision = revision;
@@ -173,13 +181,21 @@ ThumbnailView::Draw(BRect updateRect)
 		BRect thumb = _ThumbRect(page);
 		SetHighColor(tint_color(base, B_DARKEN_2_TINT));
 		FillRect(thumb.OffsetByCopy(2, 2));
-		SetHighColor(255, 255, 255);
-		FillRect(thumb);
-		auto it = fCache.find(page);
-		if (it != fCache.end() && it->second.bitmap != NULL) {
-			DrawBitmapAsync(it->second.bitmap, it->second.bitmap->Bounds(),
-				thumb, B_FILTER_BITMAP_BILINEAR);
+		// shortcut: strokes are drawn again on every update; cache a bitmap
+		// per page if long journals scroll slowly
+		const pp::JournalPage& journalPage = fJournal->Pages()[page];
+		const BBitmap* pdfRender = NULL;
+		if (journalPage.background.kind == pp::kBackgroundPdf) {
+			auto it = fCache.find(journalPage.background.pdfPage);
+			if (it != fCache.end())
+				pdfRender = it->second.bitmap;
 		}
+		PushState();
+		ClipToRect(thumb);
+		DrawJournalPage(this, journalPage,
+			(thumb.Width() + 1) / std::max(1.0f, fSizes[page].width),
+			thumb.LeftTop(), pdfRender);
+		PopState();
 		SetHighColor(page == fCurrentPage
 			? ui_color(B_NAVIGATION_BASE_COLOR)
 			: tint_color(base, B_DARKEN_4_TINT));
@@ -302,17 +318,24 @@ ThumbnailView::MessageReceived(BMessage* message)
 			BBitmap* bitmap = NULL;
 			if (message->FindPointer("bitmap", (void**)&bitmap) != B_OK)
 				break;
-			int32 page = message->GetInt32("page", -1);
-			if (page < 0 || page >= (int32)fCells.size()) {
+			int32 pdfPage = message->GetInt32("page", -1);
+			if (pdfPage < 0) {
 				delete bitmap;
 				break;
 			}
-			Entry& entry = fCache[page];
+			Entry& entry = fCache[pdfPage];
 			delete entry.bitmap;
 			entry.bitmap = bitmap;
 			entry.scale = message->GetFloat("scale", 0);
 			entry.revision = (uint64)message->GetInt64("revision", 0);
-			Invalidate(fCells[page]);
+			// every journal page showing that PDF page
+			for (int32 page = 0; page < (int32)fCells.size(); page++) {
+				const pp::Background& background
+					= fJournal->Pages()[page].background;
+				if (background.kind == pp::kBackgroundPdf
+					&& background.pdfPage == pdfPage)
+					Invalidate(fCells[page]);
+			}
 			break;
 		}
 		default:
@@ -343,13 +366,9 @@ ThumbnailView::SetCurrentPage(int32 page)
 
 
 void
-ThumbnailView::DocumentChanged(bool pagesMoved)
+ThumbnailView::JournalChanged()
 {
-	// thumbnails are cached by index: after pages moved, they don't match
-	if (pagesMoved) {
-		for (auto& entry : fCache)
-			delete entry.second.bitmap;
-		fCache.clear();
-	}
+	// PDF renders are cached by PDF page and checked against its revision,
+	// so they stay valid when journal pages move
 	_Layout();
 }
