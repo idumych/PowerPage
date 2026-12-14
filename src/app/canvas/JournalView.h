@@ -33,6 +33,8 @@ enum journal_tool {
 	kToolSelectObject,			// click picks one element
 	kToolVerticalSpace,			// drag moves everything below down/up
 	kToolHand,
+	kToolSelectText,			// selects the background PDF's text (and OCR
+								// text); Copy copies it
 	kToolStraighten				// PowerPage's straighten tool (background)
 };
 
@@ -42,10 +44,15 @@ enum eraser_mode {
 	kEraserDeleteStroke			// removes whole strokes it touches
 };
 
+// Xournal++'s "drawing types" for the pen and highlighter.
 enum drawing_assist {
 	kAssistNone = 0,
 	kAssistRuler,				// straight lines
-	kAssistShapes				// shape recogniser
+	kAssistShapes,				// shape recogniser
+	kAssistRectangle,			// Ctrl (command key) from the centre,
+	kAssistEllipse,				// Shift square / circle
+	kAssistArrow,
+	kAssistDoubleArrow
 };
 
 struct ToolSettings {
@@ -127,7 +134,19 @@ public:
 			void				JournalChanged(bool structural);
 			pp::UndoStack&		UndoHistory();
 
-	// Straighten tool preview (kToolStraighten).
+	// Find: hits from pp::Document::Search(), whose "page" is the
+	// background PDF's page; the canvas shows them on the journal page that
+	// has that PDF page as its background. current = the highlighted one.
+			void				SetHighlights(
+									const std::vector<pp::SearchHit>& hits,
+									int32 current);
+			void				ScrollToHit(int32 index);
+	// Text selected with kToolSelectText ("" if none).
+			BString				SelectedText() const;
+
+	// Straighten tool preview (kToolStraighten): page < 0 or a NAN angle
+	// ends it. The canvas reports the dragged angle as
+	// kMsgCanvasStraighten; the window applies it.
 			void				SetStraightenPreview(int32 page, float angle);
 };
 
