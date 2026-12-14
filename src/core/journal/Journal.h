@@ -148,6 +148,19 @@ struct JournalPage {
 };
 
 
+// The lines and dots of a paper style, as Xournal++ draws them, so the
+// canvas and PDF export agree. A line with from == to is a dot (round cap).
+struct PaperLine {
+	PointF from;
+	PointF to;
+	float width = 0.5f;
+	uint32_t color = 0xff40a0ff;
+};
+
+std::vector<PaperLine> PaperRuling(const Background& background,
+	SizeF size);
+
+
 // #pragma mark - Journal
 
 
@@ -162,6 +175,14 @@ public:
 	// opened from the path it gives, then next to the journal file.
 	static	Status				Load(const std::string& path,
 									std::unique_ptr<Journal>* _journal);
+	// The same, opening the background PDF from pdfPath instead (empty =
+	// the path the file names): for a PDF the user found after it moved.
+	// When the background PDF can't be found, returns kStatusNotFound and
+	// sets _missingPdf to the path the file names.
+	static	Status				Load(const std::string& path,
+									const std::string& pdfPath,
+									std::unique_ptr<Journal>* _journal,
+									std::string* _missingPdf = nullptr);
 
 	// Writes a .xopp file (gzip-compressed XML). The background PDF is
 	// referenced by its path; when it has unsaved changes (OCR,
@@ -178,8 +199,7 @@ public:
 	// The .xopp file it was loaded from or last saved to; empty if none.
 			const std::string&	Path() const { return fPath; }
 			bool				IsModified() const { return fModified; }
-			void				SetModified(bool modified = true)
-									{ fModified = modified; }
+			void				SetModified(bool modified = true);
 
 	// The background PDF, if any. Rotation, straightening and OCR are done
 	// on it through Engine.h; call SyncWithPdf() afterwards.
@@ -209,6 +229,9 @@ private:
 			bool				fModified = false;
 			uint64_t			fRevision = 0;
 			std::shared_ptr<Document> fPdf;
+			// The /Rotate of each PDF page when last synced, so that
+			// SyncWithPdf() knows which way a page turned.
+			std::vector<int>	fPdfRotations;
 			std::vector<JournalPage> fPages;
 };
 
