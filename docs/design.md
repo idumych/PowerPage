@@ -1,10 +1,11 @@
 <!-- Copyright 2026, Ian Dumych, idumych@gmail.com. SPDX-License-Identifier: MIT -->
 # PowerPage design
 
-PowerPage is a native BeAPI PDF editor for Haiku/Renku OS, VitruvianOS (V\OS,
-a BeOS-like OS based on Linux) and Linux (through Hokku, the Cosmoe fork),
-modelled on PDF-XChange Editor (clean room: behaviour, public screenshots and
-public docs only). The first release is about three things: **the UI, text
+PowerPage is a native BeAPI note-taking and PDF-annotation app for Haiku/Renku
+OS, VitruvianOS (V\OS, a BeOS-like OS based on Linux) and Linux (through
+Hokku, the Cosmoe fork), modelled on Xournal++ (clean room: user guide, file
+format, screenshots and black-box runs only; it began as a PDF editor modelled
+on PDF-XChange Editor). The first release is about three things: **the UI, text
 recognition (OCR), and automatic straightening/rotation of scanned pages.**
 
 ## Layout of the tree
@@ -113,7 +114,8 @@ placeholder) for the About window.
 
 ## UI
 
-Modelled on PDF-XChange Editor's **classic toolbar layout**, not its ribbon:
-Haiku apps use a menu bar plus a toolbar, and the ribbon's tabs-of-toolbars
-would fight the HIG (no tabs for choosing a mode). Details, measurements from
-the reference screenshots and the HIG changes go in `docs/ui.md` (with the UI work).
+Laid out as **Xournal++ 1.3**'s window: its menus, two toolbar rows, sidebar
+and status bar, with Haiku's conventions, plus PowerPage's document tabs.
+`MainWindow` keeps the tool settings and the menus; each tab is a
+`DocumentView` (a journal, its sidebar and the `JournalView` canvas). Details,
+measurements and every difference from Xournal++ are in `docs/ui.md`.

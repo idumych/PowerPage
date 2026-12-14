@@ -1,5 +1,5 @@
-PowerPage is a PDF editor for Haiku, Renku OS, VitruvianOS and Linux. It opens several documents in tabs, shows page thumbnails and bookmarks, and makes scanned documents searchable with text recognition (OCR).
+PowerPage is a note-taking and PDF-annotation app for Haiku, Renku OS, VitruvianOS and Linux. Write and draw on blank paper or on the pages of a PDF with a pen, a highlighter, shapes and text, in layers, then save the journal as a Xournal++ file (.xopp) or export it as a PDF.
 
-Scanned pages that are crooked or upside down are straightened and turned the right way up automatically before their text is recognised. Images can be dropped in to make new PDF pages.
+It also straightens crooked scanned pages, turns upside-down pages the right way up and recognises their text (OCR), so scans become searchable. Several journals open in tabs, with page thumbnails, the PDF's outline and the layers in a sidebar.
 
-PowerPage is modelled on PDF-XChange Editor (a clean-room design, not affiliated with Tracker Software). Its own code is MIT-licensed; the built application is distributed under the AGPL-3.0 because it links MuPDF.
+PowerPage is modelled on Xournal++ (a clean-room design, not affiliated with or endorsed by the Xournal++ project). Its own code is MIT-licensed; the built application is distributed under the AGPL-3.0 because it links MuPDF.
