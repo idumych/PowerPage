@@ -153,7 +153,8 @@ Exec=$APP_NAME %F
 Icon=$APP_CMD
 Terminal=false
 Categories=$DESKTOP_CATEGORIES
-StartupWMClass=$APP_NAME
+${DESKTOP_MIME_TYPES:+MimeType=$DESKTOP_MIME_TYPES
+}StartupWMClass=$APP_NAME
 EOF
 cp packaging/appimage/icon.png "$GEN/$APP_CMD.png"
 sed "s|@APP_NAME@|$APP_NAME|g" packaging/appimage/AppRun.in > "$GEN/AppRun"

@@ -14,10 +14,14 @@ resource app_version {
 	variety = B_APPV_FINAL,
 	internal = 0,
 	short_info = "PowerPage",
-	long_info = "PowerPage 0.1.0, a PDF editor. Copyright 2026, Ian Dumych."
+	long_info = "PowerPage 0.1.0, notes and PDF annotation. Copyright 2026, Ian Dumych."
 };
 
+// Journals: freedesktop's names for Xournal++ (.xopp) and Xournal (.xoj)
+// files, which Haiku has none of; the app installs them (App.cpp).
 resource file_types message {
+	"types" = "application/x-xopp",
+	"types" = "application/x-xojpp",
 	"types" = "application/pdf",
 	"types" = "image/png",
 	"types" = "image/jpeg",
