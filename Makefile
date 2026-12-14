@@ -96,9 +96,9 @@ else
   ENGINE_LIBS := $(MUPDF_LIBS) $(OCR_LIBS) -lm
 endif
 # Portable core (no BeAPI headers) and the BeAPI app
-CORE_SRCS := $(wildcard src/core/*.cpp) $(ENGINE_SRCS)
-SRCS     := $(CORE_SRCS) $(wildcard src/app/*.cpp)
-INCLUDES := src/core src/app
+CORE_SRCS := $(wildcard src/core/*.cpp src/core/journal/*.cpp) $(ENGINE_SRCS)
+SRCS     := $(CORE_SRCS) $(wildcard src/app/*.cpp src/app/canvas/*.cpp)
+INCLUDES := src/core src/core/journal src/app src/app/canvas
 # Libraries beyond the BeAPI (same on every platform), e.g. -lsqlite3 -lcrypto.
 # An app that uses B_TRANSLATE needs -llocalestub (Haiku and Hokku both ship it).
 APP_LIBS := $(ENGINE_LIBS) -llocalestub
@@ -238,14 +238,14 @@ SANITIZE_FLAGS := -fsanitize=address -fsanitize=undefined \
                   -fno-omit-frame-pointer -fno-sanitize-recover=undefined
 HOST_FLAGS := $(if $(SANITIZE),$(SANITIZE_FLAGS))
 # tests/engine: the real engine's own tests (MuPDF, OCR, deskew).
-TEST_SRCS := $(wildcard tests/*.cpp) $(CORE_SRCS) \
+TEST_SRCS := $(wildcard tests/*.cpp tests/journal/*.cpp) $(CORE_SRCS) \
              $(if $(filter mupdf,$(ENGINE)),$(wildcard tests/engine/*.cpp))
 TEST_OBJS := $(patsubst %.cpp,$(HOST_DIR)/%.o,$(TEST_SRCS))
 FIXTURES := obj/fixtures/.made
 
 $(HOST_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) -std=c++17 -O1 -g -Wall $(HOST_FLAGS) -Isrc/core -Isrc/core/engine -Itests $(ENGINE_CFLAGS) -MMD -MP -c $< -o $@
+	$(HOST_CXX) -std=c++17 -O1 -g -Wall $(HOST_FLAGS) -Isrc/core -Isrc/core/journal -Isrc/core/engine -Itests $(ENGINE_CFLAGS) -MMD -MP -c $< -o $@
 
 -include $(TEST_OBJS:.o=.d)
 
