@@ -137,6 +137,9 @@ Settings::Load()
 		Tool = kToolPen;
 	if (Zoom < 0.05f || Zoom > 32)
 		Zoom = 1.0f;
+	// before the journals there was an "actual size" mode
+	if (ZoomMode < kZoomCustom || ZoomMode > kZoomFitWidth)
+		ZoomMode = kZoomFitWidth;
 	return B_OK;
 }
 

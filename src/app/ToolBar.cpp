@@ -167,13 +167,6 @@ ToolBar::AddColor(int32 index, uint32 color, const char* toolTip,
 
 
 void
-ToolBar::AddView(BView* view)
-{
-	GroupLayout()->AddView(view);
-}
-
-
-void
 ToolBar::AddSeparator()
 {
 	BSeparatorView* separator = new BSeparatorView(B_VERTICAL);

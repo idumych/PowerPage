@@ -1050,8 +1050,9 @@ DocumentView::_JobDone(BMessage* message)
 		}
 	}
 	if (code == pp::kStatusOk) {
-		if (kind == kMsgRunOcr || kind == kMsgRunStraighten)
-			_Report(text);
+		// the others have nothing to say; "Working…" goes
+		_Report(kind == kMsgRunOcr || kind == kMsgRunStraighten
+			? text : BString());
 	} else if (code == pp::kStatusCancelled) {
 		_Report(B_TRANSLATE("Cancelled; the pages already done keep their "
 			"changes."));

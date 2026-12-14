@@ -42,7 +42,6 @@ public:
 	// "color <index>" that sends what with "color" added.
 			BButton*			AddColor(int32 index, uint32 color,
 									const char* toolTip, uint32 what);
-			void				AddView(BView* view);
 			void				AddSeparator();
 			void				AddGlue();
 
