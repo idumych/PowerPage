@@ -11,19 +11,32 @@
 extern const char* kAppSignature;
 extern const char* kAppName;
 
+// The journal file types: freedesktop's names (from Xournal++'s MIME
+// package; Haiku has none of its own)
+extern const char* kXoppType;
+extern const char* kXojType;
+
 
 enum {
 	// File
-	kMsgNewFromImages		= 'NwIm',
+	kMsgNew					= 'New ',
+	kMsgNewAtStart			= 'NwSt',	// a blank journal if none is open
 	kMsgOpenPanel			= 'OpPn',
+	kMsgAnnotatePdf			= 'AnPd',	// an open panel for a PDF
 	kMsgOpen				= 'Open',	// "refs"
 	kMsgCloseTab			= 'ClTb',	// optional "index"
 	kMsgSave				= 'Save',
 	kMsgSaveAs				= 'SvAs',
 	kMsgSavePanelDone		= 'SvPD',
+	kMsgExportPdf			= 'ExPf',
+	kMsgExportPanelDone		= 'ExPD',
+	kMsgPrint				= 'Prnt',
 	kMsgImagesPanelDone		= 'ImPD',
 
 	// Edit
+	kMsgUndo				= 'Undo',
+	kMsgRedo				= 'Redo',
+	kMsgDelete				= 'Dele',
 	kMsgFind				= 'Find',
 	kMsgFindNext			= 'FnNx',
 	kMsgFindPrevious		= 'FnPv',
@@ -32,36 +45,80 @@ enum {
 	kMsgSearchDone			= 'SrDn',
 
 	// View
+	kMsgFullscreen			= 'FlSc',
+	kMsgShowToolbars		= 'ShTb',
+	kMsgToggleSidebar		= 'TgSP',
 	kMsgZoomIn				= 'ZmIn',
 	kMsgZoomOut				= 'ZmOt',
 	kMsgZoomSet				= 'ZmSt',	// "mode" int32, "zoom" float
-	kMsgZoomTyped			= 'ZmTy',
-	kMsgRotateViewCW		= 'RvCW',
-	kMsgRotateViewCCW		= 'RvCC',
-	kMsgToggleSidePane		= 'TgSP',
-	kMsgShowPane			= 'ShPn',	// "pane" int32
+	kMsgZoomSlider			= 'ZmSl',	// the status bar's slider moved
+
+	// Navigation
 	kMsgFirstPage			= 'PgFs',
 	kMsgPreviousPage		= 'PgPv',
 	kMsgNextPage			= 'PgNx',
 	kMsgLastPage			= 'PgLs',
-	kMsgGoToPage			= 'PgGo',	// "page" int32 (0-based)
+	kMsgGoToPage			= 'PgGo',	// "page" int32 (0-based); without
+										// it, focuses the page field
 	kMsgPageTyped			= 'PgTy',
+	kMsgPreviousLayer		= 'LyPv',
+	kMsgNextLayer			= 'LyNx',
+	kMsgTopLayer			= 'LyTp',
+	kMsgNextAnnotated		= 'AnNx',
+	kMsgPreviousAnnotated	= 'AnPv',
 
-	// Tools
-	kMsgToolHand			= 'TlHd',
-	kMsgToolSelectText		= 'TlSl',
-	kMsgToolStraighten		= 'TlSt',
+	// Journal: pages
+	kMsgNewPageBefore		= 'NpBf',
+	kMsgNewPageAfter		= 'NpAf',
+	kMsgNewPageAtEnd		= 'NpEn',
+	kMsgDuplicatePage		= 'DpPg',
+	kMsgDeletePage			= 'DlPg',
+	kMsgMovePage			= 'MvPg',	// "from", "to"
+	kMsgMovePageUp			= 'MvUp',
+	kMsgMovePageDown		= 'MvDn',
+	kMsgAppendPdfPages		= 'ApPd',
+	kMsgInsertImages		= 'InIm',
+	kMsgPaperFormat			= 'PpFm',	// opens the dialog
+	kMsgPaperFormatChosen	= 'PpFC',	// "width", "height" float (points)
+	kMsgPaperColor			= 'PpCl',	// opens the dialog
+	kMsgPaperColorChosen	= 'PpCC',	// "color" uint32 (0xAARRGGBB)
+	kMsgPaperStyle			= 'PpSt',	// "style" int32, "config" string
+	kMsgPaperToAllPages		= 'PpAl',
 
-	// Document
+	// Journal: layers (of the current page)
+	kMsgAddLayerAbove		= 'LyAb',
+	kMsgAddLayerBelow		= 'LyBl',
+	kMsgDeleteLayer			= 'LyDl',
+	kMsgMergeLayerDown		= 'LyMg',
+	kMsgRenameLayer			= 'LyRn',	// opens the dialog
+	kMsgLayerRenamed		= 'LyRd',	// "text"
+	kMsgSelectLayer			= 'LySl',	// "layer" int32
+	kMsgLayerVisibility		= 'LyVs',	// "layer" int32, "visible" bool
+
+	// Journal: PowerPage's rotation, straightening and text recognition
 	kMsgRotatePages			= 'RtPg',	// opens the dialog
 	kMsgRotateCurrentCW		= 'RcCW',
 	kMsgRotateCurrentCCW	= 'RcCC',
 	kMsgAutoStraighten		= 'AuSt',	// opens the dialog
 	kMsgAutoRotate			= 'AuRt',
+	kMsgStraightenPage		= 'StPg',
 	kMsgOcrPages			= 'OcrP',	// opens the dialog
-	kMsgInsertImages		= 'InIm',
-	kMsgDeletePage			= 'DlPg',
-	kMsgMovePage			= 'MvPg',	// "from", "to"
+
+	// Tools
+	kMsgSetTool				= 'Tool',	// "tool" int32 (journal_tool)
+	kMsgDefaultTool			= 'TlDf',
+	kMsgSetAssist			= 'Asst',	// "assist" int32 (drawing_assist)
+	kMsgSetWidth			= 'Wdth',	// "level" int32 (width_level)
+	kMsgSetLineStyle		= 'LnSt',	// "style" int32 (pp::LineStyle)
+	kMsgToggleFill			= 'Fill',
+	kMsgFillOpacity			= 'FlOp',	// opens the dialog
+	kMsgFillOpacityChosen	= 'FlOC',	// "alpha" int32
+	kMsgEraserMode			= 'ErMd',	// "mode" int32 (eraser_mode)
+	kMsgSetColor			= 'Colr',	// "color" uint32 (0xAARRGGBB)
+	kMsgCustomColor			= 'CuCl',	// opens the dialog
+	kMsgCustomColorChosen	= 'CuCC',	// "color" uint32
+	kMsgTextFont			= 'Font',	// opens the dialog
+	kMsgFontChosen			= 'FnCh',	// "family" string, "size" float
 
 	// Dialog results and jobs
 	kMsgRunRotate			= 'RnRt',
@@ -69,43 +126,34 @@ enum {
 	kMsgRunOcr				= 'RnOc',
 	kMsgStraightenApply		= 'StAp',
 	kMsgStraightenCancel	= 'StCn',
-	kMsgStraightenAngle		= 'StAn',	// "angle" float
+	kMsgStraightenAngle		= 'StAn',	// "page" int32, "angle" float
 	kMsgJobDone				= 'JbDn',
 	kMsgJobCancel			= 'JbCn',
 
-	// View <-> window notifications
-	kMsgPageChanged			= 'PgCh',	// "page", "count"
-	kMsgZoomChanged			= 'ZmCh',	// "zoom" float, "mode" int32
-	kMsgDocumentChanged		= 'DcCh',
-	kMsgSelectionChanged	= 'SlCh',
-	kMsgPageRendered		= 'PgRn',
+	// Notifications
+	kMsgDocumentChanged		= 'DcCh',	// document -> window, "source"
+	kMsgPageRendered		= 'PgRn',	// Renderer -> its request's target
 	kMsgTabSelected			= 'TbSl',	// "index"
 	kMsgStatusText			= 'StTx',	// "text"
 };
 
 
-// Zoom modes
-enum zoom_mode {
-	kZoomCustom = 0,
-	kZoomFitPage,
-	kZoomFitWidth,
-	kZoomActualSize
+// Thickness steps, as in Xournal++'s tool options
+enum width_level {
+	kWidthVeryFine = 0,
+	kWidthFine,
+	kWidthMedium,
+	kWidthThick,
+	kWidthVeryThick,
+	kWidthLevels
 };
 
 
-// Tools
-enum page_tool {
-	kToolHand = 0,
-	kToolSelectText,
-	kToolStraighten
-};
-
-
-// Side pane tabs
+// Sidebar tabs
 enum {
-	kPaneThumbnails = 0,
-	kPaneBookmarks,
-	kPaneText
+	kPanePages = 0,
+	kPaneOutline,
+	kPaneLayers
 };
 
 

@@ -12,6 +12,7 @@
 #include <Path.h>
 
 #include "Constants.h"
+#include "JournalView.h"
 
 
 static BLocker sLock("PowerPage settings");
@@ -33,11 +34,29 @@ SettingsPath(BPath* path, bool create)
 Settings::Settings()
 	:
 	WindowFrame(80, 60, 1080, 760),
+	ShowToolbars(true),
 	ShowSidePane(true),
-	SidePaneWidth(200),
-	SidePaneTab(0),
+	SidePaneWidth(150),
+	SidePaneTab(kPanePages),
 	ZoomMode(kZoomFitWidth),
 	Zoom(1.0f),
+	Tool(kToolPen),
+	PenColor(0xff3333cc),
+	HighlighterColor(0xffffff00),
+	TextColor(0xff000000),
+	CustomColor(0xff3333cc),
+	PenWidth(kWidthMedium),
+	HighlighterWidth(kWidthMedium),
+	EraserWidth(kWidthMedium),
+	PenLineStyle(pp::kLineSolid),
+	PenAssist(kAssistNone),
+	HighlighterAssist(kAssistNone),
+	PenFill(false),
+	HighlighterFill(false),
+	FillAlpha(128),
+	EraserMode(kEraserStandard),
+	Font("Sans"),
+	FontSize(12),
 	OcrLanguages("eng"),
 	OcrDpi(300),
 	OcrStraightenFirst(true),
@@ -85,6 +104,7 @@ Settings::Load()
 	if (archive.FindRect("window frame", &frame) == B_OK && frame.IsValid()
 		&& frame.Width() >= 300 && frame.Height() >= 200)
 		WindowFrame = frame;
+	archive.FindBool("show toolbars", &ShowToolbars);
 	archive.FindBool("show side pane", &ShowSidePane);
 	archive.FindFloat("side pane width", &SidePaneWidth);
 	archive.FindInt32("side pane tab", &SidePaneTab);
@@ -95,6 +115,26 @@ Settings::Load()
 	archive.FindBool("ocr straighten first", &OcrStraightenFirst);
 	archive.FindBool("ocr skip pages with text", &OcrSkipPagesWithText);
 	archive.FindString("last folder", &LastFolder);
+	archive.FindInt32("tool", &Tool);
+	archive.FindUInt32("pen color", &PenColor);
+	archive.FindUInt32("highlighter color", &HighlighterColor);
+	archive.FindUInt32("text color", &TextColor);
+	archive.FindUInt32("custom color", &CustomColor);
+	archive.FindInt32("pen width", &PenWidth);
+	archive.FindInt32("highlighter width", &HighlighterWidth);
+	archive.FindInt32("eraser width", &EraserWidth);
+	archive.FindInt32("pen line style", &PenLineStyle);
+	archive.FindInt32("pen assist", &PenAssist);
+	archive.FindInt32("highlighter assist", &HighlighterAssist);
+	archive.FindBool("pen fill", &PenFill);
+	archive.FindBool("highlighter fill", &HighlighterFill);
+	archive.FindInt32("fill alpha", &FillAlpha);
+	archive.FindInt32("eraser mode", &EraserMode);
+	archive.FindString("font", &Font);
+	archive.FindFloat("font size", &FontSize);
+	// a tool this version doesn't have
+	if (Tool < kToolPen || Tool > kToolStraighten)
+		Tool = kToolPen;
 	if (Zoom < 0.05f || Zoom > 32)
 		Zoom = 1.0f;
 	return B_OK;
@@ -106,6 +146,7 @@ Settings::Save()
 {
 	BMessage archive;
 	archive.AddRect("window frame", WindowFrame);
+	archive.AddBool("show toolbars", ShowToolbars);
 	archive.AddBool("show side pane", ShowSidePane);
 	archive.AddFloat("side pane width", SidePaneWidth);
 	archive.AddInt32("side pane tab", SidePaneTab);
@@ -116,6 +157,23 @@ Settings::Save()
 	archive.AddBool("ocr straighten first", OcrStraightenFirst);
 	archive.AddBool("ocr skip pages with text", OcrSkipPagesWithText);
 	archive.AddString("last folder", LastFolder);
+	archive.AddInt32("tool", Tool);
+	archive.AddUInt32("pen color", PenColor);
+	archive.AddUInt32("highlighter color", HighlighterColor);
+	archive.AddUInt32("text color", TextColor);
+	archive.AddUInt32("custom color", CustomColor);
+	archive.AddInt32("pen width", PenWidth);
+	archive.AddInt32("highlighter width", HighlighterWidth);
+	archive.AddInt32("eraser width", EraserWidth);
+	archive.AddInt32("pen line style", PenLineStyle);
+	archive.AddInt32("pen assist", PenAssist);
+	archive.AddInt32("highlighter assist", HighlighterAssist);
+	archive.AddBool("pen fill", PenFill);
+	archive.AddBool("highlighter fill", HighlighterFill);
+	archive.AddInt32("fill alpha", FillAlpha);
+	archive.AddInt32("eraser mode", EraserMode);
+	archive.AddString("font", Font);
+	archive.AddFloat("font size", FontSize);
 
 	BPath path;
 	status_t status = SettingsPath(&path, true);
