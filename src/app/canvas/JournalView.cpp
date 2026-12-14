@@ -214,8 +214,12 @@ JournalView::FrameResized(float width, float height)
 {
 	// fitting zoom modes rescale the pages under the editor
 	_EndTextEdit();
+	float zoom = fZoom;
 	_Layout(true);
 	Invalidate();
+	// fit page and fit width follow the window's size
+	if (fZoom != zoom)
+		_Notify(kMsgCanvasZoomChanged);
 }
 
 
