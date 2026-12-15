@@ -137,6 +137,9 @@ public:
 	// straightening): re-layout and redraw. The window records undo for
 	// its own page operations through Undo() (below).
 			void				JournalChanged(bool structural);
+	// Puts an open text box on its page, before the journal is saved,
+	// closed or changed from outside the canvas.
+			void				EndTextEdit() { _EndTextEdit(); }
 			pp::UndoStack&		UndoHistory();
 
 	// Find: hits from pp::Document::Search(), whose "page" is the
