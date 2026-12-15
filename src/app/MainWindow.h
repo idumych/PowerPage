@@ -66,7 +66,7 @@ private:
 			bool				_ConfirmClose(DocumentView* view);
 			void				_ShowSavePanel();
 			void				_ShowExportPanel();
-			void				_ShowImagesPanel(uint32 what);
+			void				_ShowImagesPanel();
 			void				_HandleDrop(BMessage* message);
 			void				_SetFullscreen(bool fullscreen);
 			void				_UpdateTitle();

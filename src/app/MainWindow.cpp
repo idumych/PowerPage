@@ -392,6 +392,9 @@ MainWindow::_AddAssistItems(BMenu* menu, bool shortcuts)
 		{B_TRANSLATE("Draw line"), kAssistRuler, '7'},
 	};
 	for (const auto& assist : kAssists) {
+		// the toolbar's ruler has a button of its own
+		if (!shortcuts && assist.assist == kAssistRuler)
+			continue;
 		BMessage* message = new BMessage(kMsgSetAssist);
 		message->AddInt32("assist", assist.assist);
 		menu->AddItem(new BMenuItem(assist.label, message,
@@ -692,7 +695,6 @@ MainWindow::_BuildToolBars()
 
 	menu = new BPopUpMenu("shapes", false, false);
 	_AddAssistItems(menu, false);
-	menu->RemoveItem(menu->CountItems() - 1);	// the ruler has its button
 	fToolMenus.push_back(menu);
 	button = bar->AddMenuButton("shapes", B_TRANSLATE("Drawing type"),
 		kMsgSetAssist, menu);
@@ -1294,7 +1296,6 @@ MainWindow::MessageReceived(BMessage* message)
 			be_app->PostMessage(&open);
 			break;
 		}
-		case kMsgOpen:
 		case B_REFS_RECEIVED:
 			_OpenRefs(message);
 			break;
@@ -1565,7 +1566,7 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgInsertImages:
 			if (document != NULL && !document->IsBusy())
-				_ShowImagesPanel(kMsgInsertImages);
+				_ShowImagesPanel();
 			break;
 		case kMsgPaperFormat:
 		{
@@ -1984,16 +1985,14 @@ MainWindow::_ShowExportPanel()
 
 
 void
-MainWindow::_ShowImagesPanel(uint32 what)
+MainWindow::_ShowImagesPanel()
 {
 	if (fImagesPanel == NULL) {
 		fImagesPanel = new BFilePanel(B_OPEN_PANEL, new BMessenger(this),
 			NULL, B_FILE_NODE, true, NULL, NULL, false, true);
+		BMessage message(kMsgImagesPanelDone);
+		fImagesPanel->SetMessage(&message);
 	}
-	BMessage* message = new BMessage(kMsgImagesPanelDone);
-	message->AddInt32("mode", what);
-	fImagesPanel->SetMessage(message);
-	delete message;
 	fImagesPanel->Window()->SetTitle(B_TRANSLATE("Insert images as pages"));
 	fImagesPanel->Show();
 }
