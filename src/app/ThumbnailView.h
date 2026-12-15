@@ -54,6 +54,7 @@ private:
 
 			void				_Layout();
 			void				_RequestVisible();
+			int32				_Count() const;
 			int32				_CellAt(BPoint where) const;
 			int32				_DropIndex(BPoint where) const;
 			BRect				_ThumbRect(int32 page) const;

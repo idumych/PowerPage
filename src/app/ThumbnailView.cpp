@@ -105,6 +105,16 @@ ThumbnailView::_Layout()
 }
 
 
+// The pages laid out that the journal still has: an undo can take pages
+// away before JournalChanged() lays them out again
+int32
+ThumbnailView::_Count() const
+{
+	return std::min(std::min(fCells.size(), fSizes.size()),
+		fJournal->Pages().size());
+}
+
+
 BRect
 ThumbnailView::_ThumbRect(int32 page) const
 {
@@ -135,7 +145,7 @@ ThumbnailView::_RequestVisible()
 	if (Window() == NULL || pdf == NULL)
 		return;
 	BRect bounds = Bounds().InsetByCopy(0, -Bounds().Height());
-	for (int32 page = 0; page < (int32)fCells.size(); page++) {
+	for (int32 page = 0; page < _Count(); page++) {
 		const pp::Background& background
 			= fJournal->Pages()[page].background;
 		if (!fCells[page].Intersects(bounds)
@@ -170,7 +180,7 @@ ThumbnailView::Draw(BRect updateRect)
 	rgb_color base = ui_color(B_LIST_BACKGROUND_COLOR);
 	SetHighColor(base);
 	FillRect(updateRect);
-	for (int32 page = 0; page < (int32)fCells.size(); page++) {
+	for (int32 page = 0; page < _Count(); page++) {
 		BRect cell = fCells[page];
 		if (!cell.Intersects(updateRect))
 			continue;
@@ -329,7 +339,7 @@ ThumbnailView::MessageReceived(BMessage* message)
 			entry.scale = message->GetFloat("scale", 0);
 			entry.revision = (uint64)message->GetInt64("revision", 0);
 			// every journal page showing that PDF page
-			for (int32 page = 0; page < (int32)fCells.size(); page++) {
+			for (int32 page = 0; page < _Count(); page++) {
 				const pp::Background& background
 					= fJournal->Pages()[page].background;
 				if (background.kind == pp::kBackgroundPdf
