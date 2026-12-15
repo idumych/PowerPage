@@ -53,11 +53,11 @@ therefore distributed under the **AGPL-3.0** (see [Licence](#licence)).
   upside-down pages the right way up.
 - Recognise text (OCR, Tesseract) so scanned pages can be searched and their
   text selected and copied; find text in the PDF. The OCR dialog picks pages
-  (all, current, a list, odd or even), detects skew and rotation with or
-  without fixing the page, can leave out existing text, comments and form
-  fields, and writes either invisible text over the scan, real visible text
-  in place of the scanned words, or a clean new page of text and pictures,
-  optionally into a new document.
+  (all, current, a list, odd or even), picks the resolution itself, detects
+  skew and rotation with or without fixing the page, can leave out existing
+  text, comments and form fields, and writes either invisible text over the
+  scan, real visible text in place of the scanned words, or a clean new page
+  of text and pictures, optionally into a new document.
 - Images become pages (scans) or pictures on a page.
 
 **Files and window**
@@ -76,10 +76,12 @@ Taken on Renku OS (nightly build00119) in a VM.
 | **Notes on ruled paper, shapes recognised** | **Annotating a PDF** |
 | ![The Journal menu with the Paper background submenu: plain, ruled, staves, graph, dotted, isometric and more](docs/screenshots/renku-paper-menu.png) | ![A journal saved by Xournal++ 1.3.8 open in PowerPage: graph paper with a border, pen, highlighter and text](docs/screenshots/renku-xournalpp-file.png) |
 | **Paper backgrounds** | **A journal saved by Xournal++** |
-| ![The Recognise text (OCR) dialog over a crooked scan](docs/screenshots/renku-ocr-dialog.png) | ![The scan straightened and recognised, with "giraffe" found in its text](docs/screenshots/renku-ocr-find.png) |
-| **Recognising a crooked scan** | **Straightened, recognised, found** |
-| ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) | |
-| **Rotating a page turns its ink too** | |
+| ![The Recognise text (OCR) dialog over a crooked scan: pages all, current or custom with an odd/even subset, language, automatic accuracy, detect skew and rotation, ignore existing text, comments and form fields, output type Editable text and images, fix skew and rotation, create a new document](docs/screenshots/renku-ocr-dialog.png) | ![The OCR dialog's Type menu open, each output type with a line on what it does: Searchable image, Editable text and images, Fine page content](docs/screenshots/renku-ocr-types.png) |
+| **Recognising a crooked scan** | **Three kinds of output** |
+| ![The crooked scan recognised as editable text in a new tab: the page straightened, the scanned words replaced by real text on their lines, the paper's speckles left as they were](docs/screenshots/renku-ocr-editable.png) | ![The same scan as fine page content: the recognised text set anew on clean white](docs/screenshots/renku-ocr-fine.png) |
+| **Editable text and images** | **Fine page content** |
+| ![The scan straightened and recognised, with "giraffe" found in its text](docs/screenshots/renku-ocr-find.png) | ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) |
+| **Straightened, recognised, found** | **Rotating a page turns its ink too** |
 
 ## Status
 
@@ -96,7 +98,7 @@ but not yet tried by hand.
 | Paper backgrounds | ruled with margin works on Renku; the other styles are host-tested against measurements of Xournal++'s exports |
 | Layers, page operations (new, duplicate, move, delete) | written; not yet tried on any platform |
 | Rotation, straightening and OCR on a journal | work on Renku: Auto straighten levelled 2 of 4 scanned pages, OCR recognised 4 pages (374 words), Find found a word in the recognised text, Rotate page turned the ink with the page |
-| Enhanced OCR dialog: page range with odd/even, automatic resolution, detect skew and rotation with or without fixing the page, ignore existing text, comments and form fields; output as searchable image, editable text and images, or fine page content; into a new document | works on Renku: each output type on a crooked scan, the crooked page left crooked and still searchable, even pages recognised into a new tab; 17 new host tests. Visible text is Helvetica sized from the word boxes, so some lines come out condensed and bold becomes regular |
+| Enhanced OCR dialog: page range with odd/even, automatic resolution, detect skew and rotation with or without fixing the page, ignore existing text, comments and form fields; output as searchable image, editable text and images, or fine page content; into a new document | works on Renku: each output type on a crooked scan, the crooked page left crooked and still searchable, even pages recognised into a new tab; 17 new host tests. Editable text and Fine page content checked again on Renku on a 4-page crooked scan: the visible text sits on Tesseract's baselines and every line is sized to its capitals, so lines no longer come out condensed. Visible text is Helvetica, so bold becomes regular, and each word is stretched to its scanned width, so word spacing is a little uneven |
 | Window: menus, toolbars, tabs, sidebar, status bar | works on Renku |
 | Built for V\OS (.deb) and Linux (AppImage) in CI | set up; CI not green yet, packages not yet tested |
 
