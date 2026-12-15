@@ -12,6 +12,7 @@
 #include <Path.h>
 
 #include "Constants.h"
+#include "Engine.h"
 #include "JournalView.h"
 
 
@@ -58,9 +59,16 @@ Settings::Settings()
 	Font("Sans"),
 	FontSize(12),
 	OcrLanguages("eng"),
-	OcrDpi(300),
-	OcrStraightenFirst(true),
-	OcrSkipPagesWithText(true)
+	OcrDpi(0),
+	OcrSkipPagesWithText(false),
+	OcrDetectSkew(true),
+	OcrDetectRotation(true),
+	OcrIgnoreExistingText(true),
+	OcrIgnoreComments(true),
+	OcrIgnoreFormFields(true),
+	OcrOutput(pp::kOcrSearchableImage),
+	OcrFixPage(true),
+	OcrNewDocument(false)
 {
 }
 
@@ -112,8 +120,15 @@ Settings::Load()
 	archive.FindFloat("zoom", &Zoom);
 	archive.FindString("ocr languages", &OcrLanguages);
 	archive.FindInt32("ocr dpi", &OcrDpi);
-	archive.FindBool("ocr straighten first", &OcrStraightenFirst);
 	archive.FindBool("ocr skip pages with text", &OcrSkipPagesWithText);
+	archive.FindBool("ocr detect skew", &OcrDetectSkew);
+	archive.FindBool("ocr detect rotation", &OcrDetectRotation);
+	archive.FindBool("ocr ignore existing text", &OcrIgnoreExistingText);
+	archive.FindBool("ocr ignore comments", &OcrIgnoreComments);
+	archive.FindBool("ocr ignore form fields", &OcrIgnoreFormFields);
+	archive.FindInt32("ocr output", &OcrOutput);
+	archive.FindBool("ocr fix page", &OcrFixPage);
+	archive.FindBool("ocr new document", &OcrNewDocument);
 	archive.FindString("last folder", &LastFolder);
 	archive.FindInt32("tool", &Tool);
 	archive.FindUInt32("pen color", &PenColor);
@@ -157,8 +172,15 @@ Settings::Save()
 	archive.AddFloat("zoom", Zoom);
 	archive.AddString("ocr languages", OcrLanguages);
 	archive.AddInt32("ocr dpi", OcrDpi);
-	archive.AddBool("ocr straighten first", OcrStraightenFirst);
 	archive.AddBool("ocr skip pages with text", OcrSkipPagesWithText);
+	archive.AddBool("ocr detect skew", OcrDetectSkew);
+	archive.AddBool("ocr detect rotation", OcrDetectRotation);
+	archive.AddBool("ocr ignore existing text", OcrIgnoreExistingText);
+	archive.AddBool("ocr ignore comments", OcrIgnoreComments);
+	archive.AddBool("ocr ignore form fields", OcrIgnoreFormFields);
+	archive.AddInt32("ocr output", OcrOutput);
+	archive.AddBool("ocr fix page", OcrFixPage);
+	archive.AddBool("ocr new document", OcrNewDocument);
 	archive.AddString("last folder", LastFolder);
 	archive.AddInt32("tool", Tool);
 	archive.AddUInt32("pen color", PenColor);

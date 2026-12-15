@@ -1656,6 +1656,19 @@ MainWindow::MessageReceived(BMessage* message)
 		}
 
 		// notifications from the journals
+		case kMsgOpenJournal:
+		{
+			// a recognised copy (the OCR dialog's "Create a new document")
+			pp::Journal* journal = NULL;
+			if (message->FindPointer("journal", (void**)&journal) != B_OK
+				|| journal == NULL)
+				break;
+			_AddDocument(new DocumentView(
+				std::unique_ptr<pp::Journal>(journal),
+				message->GetString("title", B_TRANSLATE("Untitled"))));
+			fStatus->SetText(message->GetString("text", ""));
+			break;
+		}
 		case kMsgDocumentChanged:
 		case kMsgSearchDone:
 		case kMsgStatusText:

@@ -135,6 +135,9 @@ enum {
 	kMsgPageRendered		= 'PgRn',	// Renderer -> its request's target
 	kMsgTabSelected			= 'TbSl',	// "tab"
 	kMsgStatusText			= 'StTx',	// "text"
+	// document -> window: open "journal" (pp::Journal*, the window takes
+	// it) in a new tab named "title", "text" in the status bar
+	kMsgOpenJournal			= 'OpJn',
 };
 
 

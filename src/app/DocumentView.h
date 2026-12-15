@@ -147,6 +147,8 @@ private:
 			bool				fPendingBackwards;
 			// PDF pages whose OCR text the last straightening removed
 			std::shared_ptr<std::vector<int> > fLostText;
+			// the OCR job's new document ("Create a new document")
+			std::shared_ptr<std::shared_ptr<pp::Document> > fOcrCopy;
 };
 
 
