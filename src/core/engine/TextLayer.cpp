@@ -12,18 +12,23 @@
 // 0.8 em, and a ToUnicode map tells viewers which character each code is.
 // Each word gets its own text matrix that stretches it over the word's
 // width (and a following space up to the next word, so phrases search
-// across words) and its line's height. A font has 255 codes; a page that needs more characters gets more
-// fonts.
+// across words) and its line's height. A font has 255 codes; a page that
+// needs more characters gets more fonts. A word recognised on a crooked page
+// that was left crooked (OcrWord::angle) is set along its line, turned like
+// it, so selection and search boxes lie over the printed word.
 //
 // The page's own content streams are not touched: the layer is one stream
 // appended to /Contents, with a stream holding "q" put before the original
 // ones (and "Q" starting ours) so that whatever graphics state the page
 // leaves behind can't move the text. The page dictionary records both
 // streams under /PowerPageOCR so that a later run can replace the layer.
+// The visible outputs (OcrOutput.cpp) take the same shape, so
+// RemoveOcrLayer() takes any of them off.
 
 #include "EngineInternal.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -33,19 +38,22 @@ namespace pp {
 
 
 const char* const kOcrFontName = "PowerPageOCR";
+const char* const kOcrFontPrefix = "PPOcr";
 
 
 namespace {
 
 
 const char* const kLayerKey = "PowerPageOCR";
-const char* const kFontPrefix = "PPOcr";
 const float kGlyphWidth = 0.5f;		// em
 const float kDescent = 0.2f;		// em below the baseline
 
 
+}	// namespace
+
+
 std::string
-Number(float value)
+PdfNumber(float value)
 {
 	char buffer[32];
 	snprintf(buffer, sizeof(buffer), "%.3f", value);
@@ -59,6 +67,59 @@ Number(float value)
 		return "0";
 	return buffer;
 }
+
+
+std::map<int, OcrLineFrame>
+OcrLineFrames(const std::vector<OcrWord>& words)
+{
+	std::map<int, OcrLineFrame> frames;
+	for (const OcrWord& word : words) {
+		auto found = frames.find(word.line);
+		if (found == frames.end()) {
+			OcrLineFrame frame;
+			// Clockwise on the page, whose y axis points down.
+			float radians = word.angle * (float)M_PI / 180;
+			frame.u = fz_make_point(cosf(radians), sinf(radians));
+			frame.v = fz_make_point(-frame.u.y, frame.u.x);
+			frame.top = 1e30f;
+			frame.bottom = -1e30f;
+			found = frames.emplace(word.line, frame).first;
+		}
+		OcrSpan span = OcrWordSpan(word, found->second);
+		found->second.top = std::min(found->second.top, span.top);
+		found->second.bottom = std::max(found->second.bottom, span.bottom);
+	}
+	return frames;
+}
+
+
+OcrSpan
+OcrWordSpan(const OcrWord& word, const OcrLineFrame& frame)
+{
+	// The upright box is turned about its centre, so the centre is where it
+	// is on the page and the sides keep their lengths along u and v.
+	fz_point centre = fz_make_point((word.box.left + word.box.right) / 2,
+		(word.box.top + word.box.bottom) / 2);
+	float along = centre.x * frame.u.x + centre.y * frame.u.y;
+	float across = centre.x * frame.v.x + centre.y * frame.v.y;
+	OcrSpan span;
+	span.left = along - word.box.Width() / 2;
+	span.right = along + word.box.Width() / 2;
+	span.top = across - word.box.Height() / 2;
+	span.bottom = across + word.box.Height() / 2;
+	return span;
+}
+
+
+fz_point
+OcrFramePoint(const OcrLineFrame& frame, float along, float across)
+{
+	return fz_make_point(along * frame.u.x + across * frame.v.x,
+		along * frame.u.y + across * frame.v.y);
+}
+
+
+namespace {
 
 
 void
@@ -263,11 +324,28 @@ RemoveOcrLayer(fz_context* ctx, Document::Impl& impl, int page)
 		for (int i = pdf_dict_len(ctx, fonts) - 1; i >= 0; i--) {
 			const char* name = pdf_to_name(ctx, pdf_dict_get_key(ctx, fonts,
 				i));
-			if (strncmp(name, kFontPrefix, strlen(kFontPrefix)) == 0)
+			if (strncmp(name, kOcrFontPrefix, strlen(kOcrFontPrefix)) == 0)
 				pdf_dict_dels(ctx, fonts, name);
 		}
 	});
 	return true;
+}
+
+
+void
+AddOcrStreams(fz_context* ctx, Document::Impl& impl, int page,
+	const std::string& before, const std::string& after)
+{
+	pdf_document* pdf = impl.pdf;
+	pdf_obj* object = impl.PageObject(ctx, page);
+	pdf_obj* pre = AddContentStream(ctx, pdf, object, before, true);
+	pdf_obj* post = AddContentStream(ctx, pdf, object, after, false);
+	Mu(ctx, [&] {
+		pdf_dict_puts_drop(ctx, object, kLayerKey, pdf_new_array(ctx, pdf, 2));
+		pdf_obj* array = pdf_dict_gets(ctx, object, kLayerKey);
+		pdf_array_push(ctx, array, pre);
+		pdf_array_push(ctx, array, post);
+	});
 }
 
 
@@ -301,17 +379,7 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 
 	// Words of a line share its height and baseline, so that viewers
 	// which group text by size and baseline (Poppler) read the line as one.
-	std::map<int, std::pair<float, float>> lineExtent;	// top, bottom
-	for (const OcrWord& word : words) {
-		auto found = lineExtent.find(word.line);
-		if (found == lineExtent.end())
-			lineExtent[word.line] = {word.box.top, word.box.bottom};
-		else {
-			found->second.first = std::min(found->second.first, word.box.top);
-			found->second.second = std::max(found->second.second,
-				word.box.bottom);
-		}
-	}
+	std::map<int, OcrLineFrame> frames = OcrLineFrames(words);
 
 	std::string text = "Q\nBT\n3 Tr\n";
 	for (size_t i = 0; i < words.size(); i++) {
@@ -319,20 +387,26 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 		std::vector<int> chars = DecodeUtf8(word.text);
 		if (chars.empty())
 			continue;
-		float left = word.box.left;
-		float width = std::max(word.box.Width(), 0.1f);
-		const std::pair<float, float>& extent = lineExtent[word.line];
-		float height = std::max(extent.second - extent.first, 1.0f);
+		const OcrLineFrame& frame = frames[word.line];
+		OcrSpan span = OcrWordSpan(word, frame);
+		float left = span.left;
+		float width = std::max(span.right - span.left, 0.1f);
+		float height = std::max(frame.bottom - frame.top, 1.0f);
 		// A space after the word, reaching to the next word on its line.
-		if (i + 1 < words.size() && words[i + 1].line == word.line
-			&& words[i + 1].box.left > word.box.right) {
-			chars.push_back(' ');
-			width = words[i + 1].box.left - left;
+		if (i + 1 < words.size() && words[i + 1].line == word.line) {
+			float next = OcrWordSpan(words[i + 1], frame).left;
+			if (next > span.right) {
+				chars.push_back(' ');
+				width = next - left;
+			}
 		}
 		float horizontal = width / (chars.size() * kGlyphWidth);
-		float baseline = extent.second - kDescent * height;
+		float baseline = frame.bottom - kDescent * height;
+		fz_point origin = OcrFramePoint(frame, left, baseline);
 		fz_matrix matrix = fz_concat(
-			fz_make_matrix(horizontal, 0, 0, -height, left, baseline), toUser);
+			fz_make_matrix(horizontal * frame.u.x, horizontal * frame.u.y,
+				-height * frame.v.x, -height * frame.v.y, origin.x, origin.y),
+			toUser);
 
 		int currentFont = -1;
 		bool open = false;
@@ -342,12 +416,13 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 			if (code.first != currentFont) {
 				if (open)
 					text += "> Tj\n";
-				text += "/" + std::string(kFontPrefix)
+				text += "/" + std::string(kOcrFontPrefix)
 					+ std::to_string(code.first + 1) + " 1 Tf\n";
 				if (!positioned) {
-					text += Number(matrix.a) + " " + Number(matrix.b) + " "
-						+ Number(matrix.c) + " " + Number(matrix.d) + " "
-						+ Number(matrix.e) + " " + Number(matrix.f) + " Tm\n";
+					text += PdfNumber(matrix.a) + " " + PdfNumber(matrix.b)
+						+ " " + PdfNumber(matrix.c) + " "
+						+ PdfNumber(matrix.d) + " " + PdfNumber(matrix.e) + " "
+						+ PdfNumber(matrix.f) + " Tm\n";
 					positioned = true;
 				}
 				text += "<";
@@ -366,19 +441,12 @@ AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 	pdf_obj* fontDict = OwnResourceDict(ctx, pdf, object, PDF_NAME(Font));
 	for (size_t i = 0; i < fonts.size(); i++) {
 		pdf_obj* font = AddFont(ctx, pdf, fonts[i]);
-		std::string name = kFontPrefix + std::to_string(i + 1);
+		std::string name = kOcrFontPrefix + std::to_string(i + 1);
 		const char* cname = name.c_str();
 		Mu(ctx, [&] { pdf_dict_puts_drop(ctx, fontDict, cname, font); });
 	}
 
-	pdf_obj* pre = AddContentStream(ctx, pdf, object, "q\n", true);
-	pdf_obj* post = AddContentStream(ctx, pdf, object, text, false);
-	Mu(ctx, [&] {
-		pdf_dict_puts_drop(ctx, object, kLayerKey, pdf_new_array(ctx, pdf, 2));
-		pdf_obj* array = pdf_dict_gets(ctx, object, kLayerKey);
-		pdf_array_push(ctx, array, pre);
-		pdf_array_push(ctx, array, post);
-	});
+	AddOcrStreams(ctx, impl, page, "q\n", text);
 }
 
 

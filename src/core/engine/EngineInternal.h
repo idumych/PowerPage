@@ -16,6 +16,7 @@
 // ordinary C++ with RAII.
 
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -245,8 +246,12 @@ struct OcrPageContent {
 // text from the page's own.
 extern const char* const kOcrFontName;
 
-// Removes PowerPage's OCR layer from a page, if it has one. Returns true if
-// it did.
+// Resource names of the fonts PowerPage's OCR output uses start with this.
+extern const char* const kOcrFontPrefix;
+
+// Removes PowerPage's OCR layer, or any other OCR output (OcrOutput.cpp),
+// from a page, if it has one, giving back the page as it was before. Returns
+// true if it did.
 bool RemoveOcrLayer(fz_context* ctx, Document::Impl& impl, int page);
 // Adds an invisible text layer with these words (after removing any old
 // one). The page's own content is left as it is.
@@ -254,9 +259,40 @@ void AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 	const std::vector<OcrWord>& words);
 // Writes recognition's result to the page as the output type asks:
 // kOcrSearchableImage = AddOcrLayer(); the others change what the page
-// shows (OcrOutput in Engine.h). Replaces an earlier OCR result.
+// shows (OcrOutput in Engine.h, OcrOutput.cpp). Replaces an earlier OCR
+// result of any type. The caller marks the page changed (Impl::Touch).
 Status WriteOcrOutput(fz_context* ctx, Document::Impl& impl, int page,
 	const OcrPageContent& content, OcrOutput output);
+
+// Puts "before" in front of the page's content streams and "after" behind
+// them, marked as PowerPage's OCR output for RemoveOcrLayer(). "before"
+// starts with q, "after" with Q, so that the page's content can't change
+// the graphics state the output is drawn with.
+void AddOcrStreams(fz_context* ctx, Document::Impl& impl, int page,
+	const std::string& before, const std::string& after);
+
+// How a line of OCR words lies on the page: the line's directions (unit
+// vectors, page space: u along it, v down across it, turned clockwise by
+// the words' angle) and its extent along v. Coordinates "along" and
+// "across" are a point's projections on u and v.
+struct OcrLineFrame {
+	fz_point u;
+	fz_point v;
+	float top = 0;
+	float bottom = 0;
+};
+struct OcrSpan {
+	float left, right;				// along
+	float top, bottom;				// across
+};
+// The frame of each line id of these words.
+std::map<int, OcrLineFrame> OcrLineFrames(const std::vector<OcrWord>& words);
+// Where a word lies in its line's frame.
+OcrSpan OcrWordSpan(const OcrWord& word, const OcrLineFrame& frame);
+// The page point at these frame coordinates.
+fz_point OcrFramePoint(const OcrLineFrame& frame, float along, float across);
+// A number for a content stream: at most 3 decimals, no trailing zeros.
+std::string PdfNumber(float value);
 
 // Gives the page a Resources dictionary of its own (a shallow copy of an
 // inherited or shared one), and the same for its sub-dictionary "key"
