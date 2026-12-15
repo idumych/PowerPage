@@ -132,6 +132,28 @@ Document::CreateFromImages(const std::vector<std::string>& paths,
 }
 
 
+Status
+Document::CreateFromPages(const Document& source,
+	const std::vector<int>& pages, std::unique_ptr<Document>* _document)
+{
+	if (_document == nullptr || pages.empty())
+		return Status(kStatusBadValue);
+	std::unique_ptr<Document> document(new Document);
+	{
+		std::lock_guard<std::recursive_mutex> _(source.fImpl->lock);
+		for (int page : pages) {
+			if (!source.fImpl->Valid(page))
+				return Status(kStatusBadValue);
+			document->fImpl->pages.push_back(source.fImpl->pages[page]);
+			document->fImpl->pages.back().revision = 1;
+		}
+	}
+	document->fImpl->modified = true;
+	*_document = std::move(document);
+	return Status();
+}
+
+
 std::string
 Document::Path() const
 {

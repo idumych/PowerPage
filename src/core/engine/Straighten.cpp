@@ -324,6 +324,23 @@ StraightenContent(fz_context* ctx, Document::Impl& impl, int page,
 }	// namespace
 
 
+int
+PageImageDpi(fz_context* ctx, const Document::Impl& impl, int page)
+{
+	PageImage info = FindPageImage(ctx, impl, page);
+	if (!info.found)
+		return 0;
+	// The image's unit square spans these vectors on the page, in points.
+	float across = std::hypot(info.transform.a, info.transform.b);
+	float down = std::hypot(info.transform.c, info.transform.d);
+	if (across <= 0 || down <= 0)
+		return 0;
+	// The finer of the two, should a scan have different ones.
+	return (int)std::lround(std::max(info.width * 72.0f / across,
+		info.height * 72.0f / down));
+}
+
+
 // #pragma mark - Skew
 
 

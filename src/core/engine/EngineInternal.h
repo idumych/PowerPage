@@ -183,6 +183,15 @@ struct Raster {
 // Renders a page (as displayed) at dpi into a grey or RGB raster.
 Raster RenderRaster(fz_context* ctx, const Document::Impl& impl, int page,
 	float dpi, bool grey);
+// What RenderRaster() can leave out, for recognition (OcrOptions' ignore
+// options).
+enum {
+	kRenderNoText		= 1 << 0,	// the page's own text
+	kRenderNoComments	= 1 << 1,	// annotations other than form fields
+	kRenderNoFormFields	= 1 << 2	// widget annotations
+};
+Raster RenderRaster(fz_context* ctx, const Document::Impl& impl, int page,
+	float dpi, bool grey, int omit);
 
 // Converts any MuPDF pixmap to a grey (channels 1) or RGB raster, dropping
 // alpha (composited on white).
@@ -207,9 +216,19 @@ Raster ResampleAffine(const Raster& source, int width, int height,
 Status FindTessdata(const std::string& requested,
 	const std::vector<std::string>& languages, std::string* _dir);
 
+// What OcrPage() would write to the page, without writing it; the page
+// is left as it is (fixPage is taken as false).
+struct OcrPageContent;
+Status RecognisePageContent(const Document& document, int page,
+	const OcrOptions& options, OcrPageContent* _content);
+
 // Orientation of a raster with Tesseract's OSD.
 Status DetectOrientationOfRaster(const Raster& raster, int dpi,
 	OrientationResult* _result);
+
+// The resolution a scanned page was scanned at: the pixels per inch of the
+// image covering it, as placed; 0 when the page is not one image.
+int PageImageDpi(fz_context* ctx, const Document::Impl& impl, int page);
 
 // Skew of a grey raster: Leptonica's sweep-and-search and our own
 // projection-profile method (for comparison; tests).

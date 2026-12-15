@@ -54,6 +54,7 @@ struct Truth {
 	std::vector<std::pair<int, float>> skew;		// page, degrees
 	std::vector<std::pair<int, int>> orientation;	// page, degrees
 	std::vector<Word> words;
+	std::vector<std::pair<int, pp::RectF>> pictures;	// page, points
 };
 
 
@@ -84,6 +85,11 @@ Load(const std::string& file)
 			fields >> word.page >> word.box.left >> word.box.top
 				>> word.box.right >> word.box.bottom >> word.text;
 			truth.words.push_back(word);
+		} else if (kind == "picture") {
+			int page;
+			pp::RectF box;
+			fields >> page >> box.left >> box.top >> box.right >> box.bottom;
+			truth.pictures.push_back({page, box});
 		}
 	}
 	return truth;
