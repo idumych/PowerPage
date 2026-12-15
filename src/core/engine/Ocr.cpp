@@ -426,6 +426,13 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 		*_result = result;
 		return Status();
 	}
+	{
+		// An earlier result in visible text or on white would be read
+		// instead of the scan under it.
+		std::lock_guard<std::recursive_mutex> _(impl->lock);
+		if (RemoveOcrLayer(ctx, *impl, page))
+			impl->Touch(page);
+	}
 
 	if (options.fixPage && (options.detectSkew || options.detectRotation)) {
 		AutoStraightenOptions straighten;

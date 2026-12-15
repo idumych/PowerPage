@@ -1016,3 +1016,34 @@ TEST(CreateFromPagesCopies)
 	CHECK(hits.size() == 2 && hits[0].page == 1 && hits[1].page == 2);
 	CHECK_EQ(reopened->PageRotation(0), 90);
 }
+
+
+TEST(OcrRerunReadsTheScan)
+{
+	// Visible output covers the scan; recognising the page again must read
+	// the scan, not PowerPage's own text, and replace the earlier result.
+	if (NoOcr("OcrRerunReadsTheScan"))
+		return;
+	std::string path = fixtures::Copy("clean.pdf", "ocr-rerun.pdf");
+	auto document = fixtures::Open(path);
+	if (!document)
+		return;
+	fixtures::Truth truth = fixtures::Load("clean.pdf");
+
+	OcrOptions options;
+	options.output = kOcrFinePageContent;
+	OcrPageResult first;
+	CHECK(OcrPage(*document, 0, options, nullptr, &first).Ok());
+	auto streams = ContentStreams(*document, 0);
+
+	options.skipPagesWithText = false;
+	OcrPageResult second;
+	CHECK(OcrPage(*document, 0, options, nullptr, &second).Ok());
+	CHECK(!second.skipped);
+	CHECK_EQ(second.words, first.words);
+	CHECK_EQ(ContentStreams(*document, 0).size(), streams.size());
+
+	bool allOcr = false;
+	std::vector<std::string> found = OcrWords(*document, 0, &allOcr);
+	CHECK(WordAccuracy(TruthWords(truth, 0), found) >= 0.97f);
+}
