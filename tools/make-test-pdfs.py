@@ -16,12 +16,16 @@ Writes, with nothing but Python and Pillow (all text is our own):
   skew.pdf      12 noisy, blurred JPEG scans tilted by +-0.5 ... +-7 degrees
   orient.pdf    4 scans turned by 0, 90, 180 and 270 degrees
   bilevel.pdf   1 black-and-white (1 bit, CCITT G4) scan tilted 2 degrees
+  picture.pdf   1 straight 300 dpi scan (grey, Flate) of text around a
+                photo-like picture, for OCR's picture regions
   smoke.pdf     text.pdf's first page, titled "smoke": tests/data/smoke.pdf
                 is a copy, which the AppImage smoke tests open
   truth.txt     what the engine tests expect of them, one fact per line:
                   skew FILE PAGE DEGREES     (StraightenPage() angle, cw +)
                   orient FILE PAGE DEGREES   (cw turn that makes it upright)
-                  word FILE PAGE X0 Y0 X1 Y1 TEXT   (points, top left)
+                  word FILE PAGE X0 Y0 X1 Y1 TEXT   (points, top left;
+                                             untilted for skew.pdf)
+                  picture FILE PAGE X0 Y0 X1 Y1     (points, top left)
 """
 import os
 import random
@@ -166,6 +170,33 @@ def known_page(number, dpi, angle=0.0, turn=0, noise=True, blur=0.6):
     return page, words
 
 
+def picture_page(dpi):
+    """Text above and below a photo-like picture (shaded sky, hills, a
+    sun, grain). Returns (image, picture box in points)."""
+    page, _ = known_page(50, dpi, noise=False, blur=0.4)
+    width = page.size[0]
+    pw, ph = int(4.5 * dpi), int(3 * dpi)
+    picture = Image.new("L", (pw, ph))
+    pixels = picture.load()
+    rng = random.Random(50)
+    for y in range(ph):
+        for x in range(pw):
+            v = 150 - 60 * y // ph
+            if y > ph * 0.6 + 0.15 * ph * ((x * 7 // pw) % 2):
+                v = 60 - 30 * y // ph
+            if (x - pw * 0.7) ** 2 + (y - ph * 0.3) ** 2 < (ph * 0.12) ** 2:
+                v = 250
+            pixels[x, y] = max(0, min(255, v + rng.randrange(-40, 41)))
+    x0, y0 = (width - pw) // 2, int(6.2 * dpi)
+    # Clear the text where the picture goes, with a margin.
+    ImageDraw.Draw(page).rectangle((0, y0 - dpi // 4, width,
+                                    y0 + ph + dpi // 4), fill=255)
+    page.paste(picture, (x0, y0))
+    scale = 72.0 / dpi
+    return page, (x0 * scale, y0 * scale, (x0 + pw) * scale,
+                  (y0 + ph) * scale)
+
+
 def save_pdf(path, pages, dpi):
     pages[0].save(path, "PDF", resolution=dpi, save_all=True,
                   append_images=pages[1:])
@@ -267,8 +298,12 @@ def known_documents(out):
     angles = [0.5, -0.5, 1, -1, 2, -2, 3.5, -3.5, 5, -5, 7, -7]
     skewed = []
     for i, angle in enumerate(angles):
-        skewed.append(known_page(10 + i, 200, angle=angle)[0].convert("RGB"))
+        page, words = known_page(10 + i, 200, angle=angle)
+        skewed.append(page.convert("RGB"))
         truth.append("skew skew.pdf %d %g" % (i, angle))
+        if angle == 7:
+            truth += ["word skew.pdf %d %.2f %.2f %.2f %.2f %s"
+                      % ((i,) + w) for w in words]
     save_pdf(os.path.join(out, "skew.pdf"), skewed, 200)
 
     turned = []
@@ -281,6 +316,10 @@ def known_documents(out):
     g4_pdf(os.path.join(out, "bilevel.pdf"),
            page.point(lambda v: 255 if v > 128 else 0).convert("1"), 300)
     truth.append("skew bilevel.pdf 0 2")
+
+    page, box = picture_page(300)
+    flate_grey_pdf(os.path.join(out, "picture.pdf"), [page], 300)
+    truth.append("picture picture.pdf 0 %.2f %.2f %.2f %.2f" % box)
     with open(os.path.join(out, "truth.txt"), "w") as f:
         f.write("\n".join(truth) + "\n")
 

@@ -4,8 +4,8 @@
  */
 
 // Text recognition with Tesseract: finding tessdata, recognising a page
-// and handing its words to the text layer; orientation with Tesseract's
-// OSD; engine information.
+// (or an upright, level copy of it) and handing its words and pictures to
+// WriteOcrOutput(); orientation with Tesseract's OSD; engine information.
 //
 // Built with PP_NO_TESSERACT (where only an old Tesseract exists, e.g.
 // HaikuPorts' 3.05), recognition and orientation return
@@ -200,6 +200,212 @@ CancelHook(void* cookie, int /*words*/)
 }
 
 
+// Turns a raster clockwise by degrees about its centre onto a canvas that
+// holds all of it, and adds that turn (pixels before -> pixels after) to
+// *_transform.
+Raster
+TurnRaster(const Raster& raster, float degrees, fz_matrix* _transform)
+{
+	fz_rect bounds = fz_make_rect(0, 0, raster.width, raster.height);
+	fz_matrix turn = fz_concat(fz_translate(-raster.width / 2.0f,
+		-raster.height / 2.0f), fz_rotate(degrees));
+	fz_rect turned = fz_transform_rect(bounds, turn);
+	// Quarter turns come out a hair off a whole pixel.
+	int width = (int)std::ceil(turned.x1 - turned.x0 - 0.01f);
+	int height = (int)std::ceil(turned.y1 - turned.y0 - 0.01f);
+	turn = fz_concat(turn, fz_translate(width / 2.0f, height / 2.0f));
+	*_transform = fz_concat(*_transform, turn);
+	return ResampleAffine(raster, width, height, fz_invert_matrix(turn));
+}
+
+
+// Finds the orientation and skew of the page's raster and turns it upright
+// and level, for recognising without changing the page (fixPage false).
+// Sets _transform to the turn (page raster pixels -> corrected pixels) and
+// _angle to the angle, clockwise, that the text has on the page.
+Status
+CorrectRaster(Raster& raster, int dpi, const OcrOptions& options,
+	fz_matrix* _transform, float* _angle)
+{
+	// The thresholds AutoStraighten() uses by default.
+	const AutoStraightenOptions limits;
+	*_transform = fz_identity;
+	*_angle = 0;
+	float degrees = 0;
+	if (options.detectRotation) {
+		OrientationResult orientation;
+		Status status = DetectOrientationOfRaster(raster, dpi, &orientation);
+		// Without osd.traineddata, level the skew anyway (as
+		// AutoStraighten() does).
+		if (!status.Ok() && status.Code() != kStatusOcrUnavailable)
+			return status;
+		if (status.Ok() && orientation.degrees != 0
+			&& orientation.confidence >= limits.minConfidence) {
+			raster = TurnRaster(raster, orientation.degrees, _transform);
+			degrees = orientation.degrees;
+		}
+	}
+	if (options.detectSkew) {
+		SkewResult skew;
+		Status status = DetectSkewOfRaster(raster, &skew);
+		if (!status.Ok())
+			return status;
+		float magnitude = std::fabs(skew.degrees);
+		if (skew.confidence >= limits.minConfidence
+			&& magnitude >= limits.minSkew && magnitude <= limits.maxSkew) {
+			raster = TurnRaster(raster, skew.degrees, _transform);
+			degrees += skew.degrees;
+		}
+	}
+	// The page was turned by degrees to make it upright, so its text lies
+	// at -degrees; within -180..180.
+	*_angle = -degrees;
+	if (*_angle <= -180)
+		*_angle += 360;
+	return Status();
+}
+
+
+// A box Tesseract found on the corrected raster, as an upright box on the
+// page that is turned by the page's angle about its centre (OcrWord::box):
+// the centre moves back with the raster, the size stays.
+RectF
+BoxOnPage(int left, int top, int right, int bottom, fz_matrix toCorrected,
+	float scale)
+{
+	fz_point centre = fz_transform_point_xy((left + right) / 2.0f,
+		(top + bottom) / 2.0f, fz_invert_matrix(toCorrected));
+	float halfWidth = (right - left) / 2.0f;
+	float halfHeight = (bottom - top) / 2.0f;
+	RectF box;
+	box.left = (centre.x - halfWidth) * scale;
+	box.top = (centre.y - halfHeight) * scale;
+	box.right = (centre.x + halfWidth) * scale;
+	box.bottom = (centre.y + halfHeight) * scale;
+	return box;
+}
+
+
+// Recognises the page as it is (as displayed, without what the options
+// leave out) into content, in page space. Sets _revision to the page's
+// revision it saw. The result stays in api until api->Clear().
+Status
+RecogniseContent(const Document& document, int page,
+	const OcrOptions& options, tesseract::TessBaseAPI* api,
+	ProgressFunc* progress, int base, int total, const std::string& stage,
+	OcrPageContent* _content, uint64_t* _revision)
+{
+	Document::Impl* impl = document.GetImpl();
+	fz_context* ctx = ThreadContext();
+	int omit = (options.ignoreExistingText ? kRenderNoText : 0)
+		| (options.ignoreComments ? kRenderNoComments : 0)
+		| (options.ignoreFormFields ? kRenderNoFormFields : 0);
+	int dpi = options.dpi;
+	Raster raster;
+	{
+		std::lock_guard<std::recursive_mutex> _(impl->lock);
+		if (!impl->ValidPage(page))
+			return Status(kStatusBadValue);
+		*_revision = impl->pageRevisions[page];
+		if (dpi == 0) {
+			// A scan at its own resolution, within what reads well and
+			// stays quick.
+			int own = PageImageDpi(ctx, *impl, page);
+			dpi = own > 0 ? std::max(200, std::min(own, 600)) : 300;
+		}
+		dpi = std::max(70, std::min(dpi, 1200));
+		raster = RenderRaster(ctx, *impl, page, (float)dpi, true, omit);
+	}
+
+	// The rest without the lock: this is the slow part.
+	fz_matrix toCorrected = fz_identity;
+	float angle = 0;
+	if (!options.fixPage && (options.detectSkew || options.detectRotation)) {
+		Status status = CorrectRaster(raster, dpi, options, &toCorrected,
+			&angle);
+		if (!status.Ok())
+			return status;
+	}
+	PixPtr pix(PixFromRaster(raster));
+	if (!pix)
+		return Status(kStatusNoMemory);
+	raster = Raster();
+	// Full layout analysis, so that pictures are found (and not read as
+	// text) and columns are read one after the other.
+	api->SetPageSegMode(tesseract::PSM_AUTO);
+	api->SetImage(pix.get());
+	api->SetSourceResolution(dpi);
+
+	tesseract::ETEXT_DESC monitor;
+	MonitorState state;
+	state.progress = progress;
+	state.monitor = &monitor;
+	state.base = base;
+	state.total = total;
+	state.stage = stage;
+	monitor.cancel = CancelHook;
+	monitor.cancel_this = &state;
+	if (progress != nullptr && *progress
+		&& !(*progress)(base, total, stage))
+		return Status(kStatusCancelled);
+	int failed = api->Recognize(&monitor);
+	if (state.cancelled)
+		return Status(kStatusCancelled);
+	if (failed != 0)
+		return Status(kStatusError, "Text recognition failed on page "
+			+ std::to_string(page + 1) + ".");
+
+	OcrPageContent content;
+	content.angle = angle;
+	float scale = 72.0f / dpi;
+	std::unique_ptr<tesseract::ResultIterator> it(api->GetIterator());
+	int line = 0;
+	if (it) {
+		do {
+			if (it->IsAtBeginningOf(tesseract::RIL_TEXTLINE))
+				line++;
+			std::unique_ptr<char[]> text(it->GetUTF8Text(
+				tesseract::RIL_WORD));
+			if (!text)
+				continue;
+			int left, top, right, bottom;
+			if (!it->BoundingBox(tesseract::RIL_WORD, &left, &top, &right,
+					&bottom))
+				continue;
+			OcrWord word;
+			for (const char* c = text.get(); *c; c++) {
+				if (*c != ' ' && *c != '\n' && *c != '\t' && *c != '\r')
+					word.text += *c;
+			}
+			if (word.text.empty())
+				continue;
+			word.box = BoxOnPage(left, top, right, bottom, toCorrected,
+				scale);
+			word.angle = angle;
+			word.line = line;
+			word.confidence = it->Confidence(tesseract::RIL_WORD);
+			content.words.push_back(std::move(word));
+		} while (it->Next(tesseract::RIL_WORD));
+	}
+	// The picture blocks layout analysis found (word iteration passes
+	// over them: they have no words).
+	it.reset(api->GetIterator());
+	if (it) {
+		do {
+			int left, top, right, bottom;
+			if (tesseract::PTIsImageType(it->BlockType())
+				&& it->BoundingBox(tesseract::RIL_BLOCK, &left, &top, &right,
+					&bottom))
+				content.pictures.push_back(BoxOnPage(left, top, right,
+					bottom, toCorrected, scale));
+		} while (it->Next(tesseract::RIL_BLOCK));
+	}
+	it.reset();
+	*_content = std::move(content);
+	return Status();
+}
+
+
 Status
 RecognisePage(Document& document, int page, const OcrOptions& options,
 	tesseract::TessBaseAPI* api, ProgressFunc* progress, int base, int total,
@@ -236,75 +442,15 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 		}
 	}
 
-	int dpi = std::max(70, std::min(options.dpi, 1200));
-	Raster raster;
+	OcrPageContent content;
 	uint64_t revision;
-	{
-		std::lock_guard<std::recursive_mutex> _(impl->lock);
-		revision = impl->pageRevisions[page];
-		raster = RenderRaster(ctx, *impl, page, (float)dpi, true);
-	}
-
-	// Recognise without the lock: this is the slow part.
-	PixPtr pix(PixFromRaster(raster));
-	if (!pix)
-		return Status(kStatusNoMemory);
-	raster = Raster();
-	api->SetImage(pix.get());
-	api->SetSourceResolution(dpi);
-
-	tesseract::ETEXT_DESC monitor;
-	MonitorState state;
-	state.progress = progress;
-	state.monitor = &monitor;
-	state.base = base;
-	state.total = total;
-	state.stage = stage;
-	monitor.cancel = CancelHook;
-	monitor.cancel_this = &state;
-	if (progress != nullptr && *progress
-		&& !(*progress)(base, total, stage))
-		return Status(kStatusCancelled);
-	int failed = api->Recognize(&monitor);
-	if (state.cancelled)
-		return Status(kStatusCancelled);
-	if (failed != 0)
-		return Status(kStatusError, "Text recognition failed on page "
-			+ std::to_string(page + 1) + ".");
-
-	std::vector<OcrWord> words;
-	float scale = 72.0f / dpi;
-	std::unique_ptr<tesseract::ResultIterator> it(api->GetIterator());
-	int line = 0;
-	if (it) {
-		do {
-			if (it->IsAtBeginningOf(tesseract::RIL_TEXTLINE))
-				line++;
-			std::unique_ptr<char[]> text(it->GetUTF8Text(
-				tesseract::RIL_WORD));
-			if (!text)
-				continue;
-			int left, top, right, bottom;
-			if (!it->BoundingBox(tesseract::RIL_WORD, &left, &top, &right,
-					&bottom))
-				continue;
-			OcrWord word;
-			for (const char* c = text.get(); *c; c++) {
-				if (*c != ' ' && *c != '\n' && *c != '\t' && *c != '\r')
-					word.text += *c;
-			}
-			if (word.text.empty())
-				continue;
-			word.box.left = left * scale;
-			word.box.top = top * scale;
-			word.box.right = right * scale;
-			word.box.bottom = bottom * scale;
-			word.line = line;
-			words.push_back(std::move(word));
-		} while (it->Next(tesseract::RIL_WORD));
-	}
-	result.words = (int)words.size();
-	result.meanConfidence = words.empty() ? 0 : (float)api->MeanTextConf();
+	Status status = RecogniseContent(document, page, options, api, progress,
+		base, total, stage, &content, &revision);
+	if (!status.Ok())
+		return status;
+	result.words = (int)content.words.size();
+	result.meanConfidence = content.words.empty() ? 0
+		: (float)api->MeanTextConf();
 	api->Clear();
 
 	{
@@ -313,7 +459,9 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 			return Status(kStatusError, "Page "
 				+ std::to_string(page + 1) + " changed while its text was "
 				"being recognised.");
-		AddOcrLayer(ctx, *impl, page, words);
+		status = WriteOcrOutput(ctx, *impl, page, content, options.output);
+		if (!status.Ok())
+			return status;
 		impl->Touch(page);
 	}
 	*_result = result;
@@ -329,6 +477,39 @@ const char* const kNoTesseract = "This version of PowerPage was built "
 
 
 }	// namespace
+
+
+Status
+RecognisePageContent(const Document& document, int page,
+	const OcrOptions& options, OcrPageContent* _content)
+{
+#ifdef PP_NO_TESSERACT
+	(void)document;
+	(void)page;
+	(void)options;
+	(void)_content;
+	return Status(kStatusOcrUnavailable, kNoTesseract);
+#else
+	std::string dir;
+	Status status = FindTessdata(options.tessdataDir, options.languages,
+		&dir);
+	if (!status.Ok())
+		return status;
+	try {
+		TessPtr api;
+		status = InitTesseract(dir, JoinLanguages(options.languages), &api);
+		if (!status.Ok())
+			return status;
+		OcrOptions copy = options;
+		copy.fixPage = false;
+		uint64_t revision;
+		return RecogniseContent(document, page, copy, api.get(), nullptr, 0,
+			100, "", _content, &revision);
+	} catch (const std::exception& error) {
+		return StatusFromException(error);
+	}
+#endif
+}
 
 
 PIX*
@@ -477,9 +658,6 @@ OcrDocument(Document& document, const std::vector<int>& pages,
 {
 	if (_results != nullptr)
 		_results->clear();
-	if (options.output != kOcrSearchableImage)
-		return Status(kStatusUnsupported, "This kind of OCR output is not "
-			"supported yet.");
 	if (options.languages.empty())
 		return Status(kStatusBadValue, "No language is chosen for text "
 			"recognition.");

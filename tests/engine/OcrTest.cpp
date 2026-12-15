@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <thread>
 
@@ -142,6 +143,94 @@ ContentStreams(Document& document, int page)
 		streams.push_back({number, std::string((char*)data, length)});
 	}
 	return streams;
+}
+
+
+fz_point
+Centre(const RectF& box)
+{
+	return fz_make_point((box.left + box.right) / 2,
+		(box.top + box.bottom) / 2);
+}
+
+
+float
+Distance(fz_point a, fz_point b)
+{
+	return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+
+// Truth words of a page that occur once on it and are long enough to
+// search for on their own.
+std::vector<fixtures::Word>
+UniqueWords(const fixtures::Truth& truth, int page)
+{
+	std::map<std::string, int> counts;
+	for (const fixtures::Word& word : truth.words) {
+		if (word.page == page)
+			counts[word.text]++;
+	}
+	std::vector<fixtures::Word> words;
+	for (const fixtures::Word& word : truth.words) {
+		if (word.page == page && word.text.size() >= 6
+			&& counts[word.text] == 1
+			&& isalpha((unsigned char)word.text.back()))
+			words.push_back(word);
+	}
+	return words;
+}
+
+
+// How many of the words a search finds over the place "place" says the
+// word's centre is: the hit centred on it across the line, and covering
+// it (a crooked word's hit box is its line's extent, or the box around
+// the turned word).
+int
+WordsInPlace(Document& document, int page,
+	const std::vector<fixtures::Word>& words,
+	const std::function<fz_point(fz_point)>& place)
+{
+	int placed = 0;
+	for (const fixtures::Word& word : words) {
+		std::vector<SearchHit> hits;
+		SearchOptions search;
+		search.caseSensitive = true;
+		document.Search(word.text, search, &hits, page);
+		fz_point expected = place(Centre(word.box));
+		for (const SearchHit& hit : hits) {
+			if (hit.page == page && hit.boxes.size() == 1
+				&& std::fabs(Centre(hit.boxes[0]).x - expected.x) <= 4
+				&& hit.boxes[0].top <= expected.y
+				&& hit.boxes[0].bottom >= expected.y) {
+				placed++;
+				break;
+			}
+		}
+	}
+	return placed;
+}
+
+
+// How many of the words recognition put with their centre within 3
+// points of where "place" says it is.
+int
+ContentInPlace(const OcrPageContent& content,
+	const std::vector<fixtures::Word>& words,
+	const std::function<fz_point(fz_point)>& place)
+{
+	int placed = 0;
+	for (const fixtures::Word& word : words) {
+		for (const OcrWord& found : content.words) {
+			if (found.text == word.text
+				&& Distance(Centre(found.box), place(Centre(word.box)))
+					<= 3) {
+				placed++;
+				break;
+			}
+		}
+	}
+	return placed;
 }
 
 
@@ -342,9 +431,6 @@ TEST(OcrOptionsChecked)
 		kStatusOcrUnavailable);
 	options.tessdataDir = "";
 	CHECK(!OcrPage(*document, 7, options, nullptr, &result).Ok());
-	options.output = kOcrFinePageContent;
-	CHECK_EQ(OcrPage(*document, 0, options, nullptr, &result).Code(),
-		kStatusUnsupported);
 	CHECK(!document->IsModified());
 }
 
@@ -611,4 +697,322 @@ TEST(RenderWhileRecognising)
 	CHECK(status.Ok());
 	CHECK(renders > 2);
 	CHECK_EQ(failures.load(), 0);
+}
+
+
+TEST(OcrDetectWithoutFix)
+{
+	if (NoOcr("OcrDetectWithoutFix"))
+		return;
+	// Page 11 of skew.pdf: its text turned 7 degrees counter-clockwise.
+	const int kPage = 10;
+	fixtures::Truth truth = fixtures::Load("skew.pdf");
+	std::vector<fixtures::Word> words = UniqueWords(truth, kPage);
+	CHECK(words.size() > 20);
+	std::string path = fixtures::Copy("skew.pdf", "skew-detect.pdf");
+	auto document = fixtures::Open(path);
+	std::string fixedPath = fixtures::Copy("skew.pdf", "skew-detect-fixed.pdf");
+	auto fixed = fixtures::Open(fixedPath);
+	if (!document || !fixed)
+		return;
+
+	// What recognition delivers: upright boxes, at the page's angle.
+	OcrOptions options;
+	options.detectSkew = options.detectRotation = true;
+	options.fixPage = false;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, kPage, options, &content).Ok());
+	printf("      crooked page: angle %+.2f, %zu words\n", content.angle,
+		content.words.size());
+	CHECK(std::fabs(content.angle + 7) <= 0.2f);
+	CHECK(!content.words.empty());
+	for (const OcrWord& word : content.words) {
+		if (word.angle != content.angle) {
+			CHECK_EQ(word.angle, content.angle);
+			break;
+		}
+	}
+
+	const float kNative = 200 / 72.0f;
+	Bitmap before;
+	CHECK(document->RenderPage(kPage, kNative, &before).Ok());
+	auto originalStreams = ContentStreams(*document, kPage);
+	CHECK_EQ(originalStreams.size(), (size_t)1);
+	uint64_t revision = document->PageRevision(kPage);
+
+	OcrPageResult result;
+	CHECK(OcrPage(*document, kPage, options, nullptr, &result).Ok());
+	CHECK(result.rotationApplied == 0 && result.skewApplied == 0);
+	float accuracy = WordAccuracy(TruthWords(truth, kPage),
+		OcrWords(*document, kPage));
+	printf("      7-degree page left crooked: accuracy %.1f %%\n",
+		accuracy * 100);
+	CHECK(accuracy >= 0.93f);
+
+	// The page itself is as it was: same look, same content stream, only
+	// the text layer added (which is all that moved its revision).
+	Bitmap after;
+	CHECK(document->RenderPage(kPage, kNative, &after).Ok());
+	CHECK(SameBitmap(before, after));
+	auto streams = ContentStreams(*document, kPage);
+	CHECK_EQ(streams.size(), (size_t)3);
+	if (streams.size() == 3 && originalStreams.size() == 1)
+		CHECK(streams[1] == originalStreams[0]);
+	CHECK_EQ(document->PageRotation(kPage), 0);
+	CHECK(document->PageRevision(kPage) > revision);
+
+	// The same with the page fixed, for comparison: there the words are
+	// back where they were before the tilt.
+	options.fixPage = true;
+	CHECK(OcrPage(*fixed, kPage, options, nullptr, &result).Ok());
+	CHECK(std::fabs(result.skewApplied - 7) <= 0.2f);
+
+	// Each word is where it is: on the crooked page turned with it about
+	// the page centre, on the fixed one where it was before the tilt.
+	SizeF size;
+	CHECK(document->PageSize(kPage, &size).Ok());
+	fz_matrix tilt = fz_concat(fz_concat(fz_translate(-size.width / 2,
+		-size.height / 2), fz_rotate(-7)), fz_translate(size.width / 2,
+		size.height / 2));
+	auto tilted = [&](fz_point p) { return fz_transform_point(p, tilt); };
+	auto untilted = [](fz_point p) { return p; };
+	int boxes = ContentInPlace(content, words, tilted);
+	int boxesUntilted = ContentInPlace(content, words, untilted);
+	int crooked = WordsInPlace(*document, kPage, words, tilted);
+	int straight = WordsInPlace(*fixed, kPage, words, untilted);
+	printf("      %zu unique words in place: boxes %d (untilted %d), "
+		"search on the crooked page %d, on the fixed page %d\n",
+		words.size(), boxes, boxesUntilted, crooked, straight);
+	CHECK(boxes >= (int)words.size() * 9 / 10);
+	CHECK(boxesUntilted <= (int)words.size() / 4);
+	CHECK(crooked >= (int)words.size() * 9 / 10);
+	CHECK(straight >= (int)words.size() * 9 / 10);
+}
+
+
+TEST(OcrDetectRotationWithoutFix)
+{
+	if (NoOcr("OcrDetectRotationWithoutFix"))
+		return;
+	// orient.pdf page 2: a quarter turn (90 degrees) from upright.
+	auto document = fixtures::Open(fixtures::Path("orient.pdf"));
+	if (!document)
+		return;
+	OcrOptions options;
+	options.detectRotation = true;
+	options.fixPage = false;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, 1, options, &content).Ok());
+	std::vector<std::string> found;
+	for (const OcrWord& word : content.words)
+		found.push_back(word.text);
+	fixtures::Truth clean = fixtures::Load("clean.pdf");
+	float accuracy = WordAccuracy(TruthWords(clean, 0), found);
+	printf("      quarter-turned page: angle %+.0f, accuracy %.1f %%\n",
+		content.angle, accuracy * 100);
+	CHECK_EQ(content.angle, -90.0f);
+	CHECK(accuracy >= 0.9f);
+	// The page is landscape; the words' upright boxes are long and flat,
+	// centred on the page.
+	SizeF size;
+	CHECK(document->PageSize(1, &size).Ok());
+	CHECK(size.width > size.height);
+	int inside = 0;
+	for (const OcrWord& word : content.words) {
+		fz_point c = Centre(word.box);
+		if (c.x > 0 && c.y > 0 && c.x < size.width && c.y < size.height)
+			inside++;
+	}
+	CHECK_EQ(inside, (int)content.words.size());
+	CHECK(!document->IsModified());
+}
+
+
+TEST(OcrIgnoresExistingText)
+{
+	if (NoOcr("OcrIgnoresExistingText"))
+		return;
+	auto document = fixtures::Open(fixtures::Path("text.pdf"));
+	if (!document)
+		return;
+	OcrOptions options;
+	options.skipPagesWithText = false;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, 0, options, &content).Ok());
+	size_t withText = content.words.size();
+	options.ignoreExistingText = true;
+	CHECK(RecognisePageContent(*document, 0, options, &content).Ok());
+	printf("      born-digital page: %zu words, %zu without its text\n",
+		withText, content.words.size());
+	CHECK(withText > 30);
+	CHECK(content.words.size() <= 2);
+}
+
+
+TEST(RenderWithoutComments)
+{
+	// A filled square comment on a blank part of the page: drawn unless
+	// left out.
+	std::string path = fixtures::Copy("clean.pdf", "clean-comment.pdf");
+	auto document = fixtures::Open(path);
+	if (!document)
+		return;
+	fz_context* ctx = ThreadContext();
+	Document::Impl* impl = document->GetImpl();
+	std::lock_guard<std::recursive_mutex> _(impl->lock);
+	pdf_document* pdf = impl->pdf;
+	Mu(ctx, [&] {
+		pdf_page* page = pdf_load_page(ctx, pdf, 0);
+		pdf_annot* annot = pdf_create_annot(ctx, page, PDF_ANNOT_SQUARE);
+		pdf_set_annot_rect(ctx, annot, fz_make_rect(100, 760, 200, 800));
+		float black[3] = {0, 0, 0};
+		pdf_set_annot_interior_color(ctx, annot, 3, black);
+		pdf_update_annot(ctx, annot);
+		pdf_drop_annot(ctx, annot);
+		fz_drop_page(ctx, &page->super);
+	});
+	auto darkness = [&](int omit) {
+		Raster raster = RenderRaster(ctx, *impl, 0, 72, true, omit);
+		int dark = 0;
+		for (int y = 765; y < 795; y++) {
+			for (int x = 105; x < 195; x++)
+				dark += raster.Row(y)[x] < 128;
+		}
+		return dark;
+	};
+	CHECK(darkness(0) > 2500);
+	CHECK(darkness(kRenderNoFormFields) > 2500);
+	CHECK_EQ(darkness(kRenderNoComments), 0);
+}
+
+
+TEST(OcrAutomaticResolution)
+{
+	struct { const char* file; int dpi; } kCases[] = {
+		{"clean.pdf", 300}, {"skew.pdf", 200}, {"text.pdf", 0},
+	};
+	for (const auto& expected : kCases) {
+		auto document = fixtures::Open(fixtures::Path(expected.file));
+		if (!document)
+			continue;
+		std::lock_guard<std::recursive_mutex> _(document->GetImpl()->lock);
+		CHECK_EQ(PageImageDpi(ThreadContext(), *document->GetImpl(), 0),
+			expected.dpi);
+	}
+	if (NoOcr("OcrAutomaticResolution"))
+		return;
+	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
+	if (!document)
+		return;
+	OcrOptions options;
+	options.dpi = 0;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, 0, options, &content).Ok());
+	std::vector<std::string> found;
+	for (const OcrWord& word : content.words)
+		found.push_back(word.text);
+	CHECK(WordAccuracy(TruthWords(fixtures::Load("clean.pdf"), 0), found)
+		>= 0.97f);
+}
+
+
+TEST(OcrPictureRegions)
+{
+	if (NoOcr("OcrPictureRegions"))
+		return;
+	auto document = fixtures::Open(fixtures::Path("picture.pdf"));
+	if (!document)
+		return;
+	fixtures::Truth truth = fixtures::Load("picture.pdf");
+	CHECK_EQ(truth.pictures.size(), (size_t)1);
+	if (truth.pictures.empty())
+		return;
+	RectF expected = truth.pictures[0].second;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, 0, OcrOptions(), &content).Ok());
+	float best = 0;
+	for (const RectF& picture : content.pictures)
+		best = std::max(best, fixtures::Overlap(picture, expected));
+	printf("      %zu picture regions, best overlap %.2f; %zu words\n",
+		content.pictures.size(), best, content.words.size());
+	CHECK_EQ(content.pictures.size(), (size_t)1);
+	CHECK(best >= 0.9f);
+	// The picture is not read as text.
+	int inPicture = 0;
+	for (const OcrWord& word : content.words) {
+		fz_point c = Centre(word.box);
+		if (c.x > expected.left && c.x < expected.right && c.y > expected.top
+			&& c.y < expected.bottom)
+			inPicture++;
+	}
+	CHECK_EQ(inPicture, 0);
+	CHECK(WordAccuracy(TruthWords(fixtures::Load("clean.pdf"), 0),
+		[&] {
+			std::vector<std::string> found;
+			for (const OcrWord& word : content.words)
+				found.push_back(word.text);
+			return found;
+		}()) >= 0.9f);
+}
+
+
+TEST(CreateFromPagesCopies)
+{
+	std::string path = fixtures::Copy("clean.pdf", "clean-source.pdf");
+	auto source = fixtures::Open(path);
+	if (!source)
+		return;
+	bool ocr = OcrAvailable();
+	if (ocr)
+		CHECK(OcrPage(*source, 0, OcrOptions(), nullptr, nullptr).Ok());
+	CHECK(source->SetPageRotation(1, 90).Ok());
+	uint64_t sourceRevision = source->Revision();
+
+	std::unique_ptr<Document> copy;
+	CHECK(!Document::CreateFromPages(*source, {0, 2}, &copy).Ok());
+	CHECK(!Document::CreateFromPages(*source, {}, &copy).Ok());
+	CHECK(Document::CreateFromPages(*source, {1, 0, 0}, &copy).Ok());
+	if (!copy)
+		return;
+	CHECK_EQ(copy->PageCount(), 3);
+	CHECK(copy->IsModified());
+	CHECK(copy->Path().empty());
+	CHECK_EQ(copy->PageRotation(0), 90);
+	CHECK_EQ(copy->PageRotation(1), 0);
+	SizeF a, b;
+	CHECK(copy->PageSize(1, &a).Ok() && source->PageSize(0, &b).Ok());
+	CHECK(a.width == b.width && a.height == b.height);
+	Bitmap original, copied;
+	CHECK(source->RenderPage(1, 0.5f, &original).Ok());
+	CHECK(copy->RenderPage(0, 0.5f, &copied).Ok());
+	CHECK(SameBitmap(original, copied));
+	CHECK_EQ(source->Revision(), sourceRevision);
+	CHECK_EQ(source->PageCount(), 2);
+	if (!ocr)
+		return;
+
+	// The OCR text came along, still PowerPage's.
+	bool allOcr = false;
+	std::vector<std::string> words = OcrWords(*copy, 1, &allOcr);
+	CHECK(allOcr && words.size() > 100);
+	CHECK(!copy->PageHasText(0));
+	std::vector<SearchHit> hits;
+	CHECK(copy->Search("giraffe", SearchOptions(), &hits).Ok());
+	CHECK_EQ(hits.size(), (size_t)2);
+
+	// Saved and opened again; recognising again replaces the copied
+	// layer rather than adding to it.
+	std::string saved = "obj/host-work/clean-copy.pdf";
+	CHECK(copy->SaveAs(saved).Ok());
+	auto reopened = fixtures::Open(saved);
+	CHECK(reopened != nullptr);
+	if (!reopened)
+		return;
+	OcrOptions options;
+	options.skipPagesWithText = false;
+	CHECK(OcrPage(*reopened, 1, options, nullptr, nullptr).Ok());
+	CHECK(reopened->Search("giraffe", SearchOptions(), &hits).Ok());
+	CHECK_EQ(hits.size(), (size_t)2);
+	CHECK(hits.size() == 2 && hits[0].page == 1 && hits[1].page == 2);
+	CHECK_EQ(reopened->PageRotation(0), 90);
 }

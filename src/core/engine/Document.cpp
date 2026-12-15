@@ -394,6 +394,58 @@ Document::CreateFromImages(const std::vector<std::string>& paths,
 }
 
 
+Status
+Document::CreateFromPages(const Document& source,
+	const std::vector<int>& pages, std::unique_ptr<Document>* _document)
+{
+	if (_document == nullptr || pages.empty())
+		return Status(kStatusBadValue);
+	_document->reset();
+	Impl* from = source.fImpl.get();
+	std::lock_guard<std::recursive_mutex> _(from->lock);
+	for (int page : pages) {
+		if (!from->ValidPage(page))
+			return Status(kStatusBadValue);
+	}
+	try {
+		fz_context* ctx = ThreadContext();
+		std::unique_ptr<Document> document(new Document);
+		Impl* impl = document->fImpl.get();
+		Mu(ctx, [&] { impl->pdf = pdf_create_document(ctx); });
+		// One map for all pages, so that what they share (fonts, images)
+		// is copied once.
+		MuRef<pdf_graft_map, pdf_drop_graft_map> map;
+		Mu(ctx, [&] { *map.Out() = pdf_new_graft_map(ctx, impl->pdf); });
+		pdf_document* pdf = impl->pdf;
+		for (size_t i = 0; i < pages.size(); i++) {
+			int to = (int)i;
+			int page = pages[i];
+			pdf_obj* object = from->PageObject(ctx, page);
+			Mu(ctx, [&] {
+				// Contents, Resources, the boxes and /Rotate.
+				pdf_graft_mapped_page(ctx, map.Get(), to, from->pdf, page);
+				// And the OCR layer's record (TextLayer.cpp), through the
+				// same map, so that it names the copied streams and a
+				// later OCR run replaces the layer instead of adding one.
+				pdf_obj* layer = pdf_dict_gets(ctx, object, "PowerPageOCR");
+				if (layer != nullptr)
+					pdf_dict_puts_drop(ctx, pdf_lookup_page_obj(ctx, pdf, to),
+						"PowerPageOCR", pdf_graft_mapped_object(ctx,
+							map.Get(), layer));
+			});
+		}
+		// shortcut: annotations, links and form fields are not copied;
+		// graft /Annots (minus /P and /Parent) when the dialog needs them.
+		impl->ResetPageRevisions();
+		impl->modified = true;
+		*_document = std::move(document);
+		return Status();
+	} catch (const std::exception& error) {
+		return StatusFromException(error);
+	}
+}
+
+
 std::string
 Document::Path() const
 {
