@@ -1,12 +1,12 @@
 {
   "name": "PowerPage",
   "title": [
-    "Crooked scans in,",
-    "clean PDFs out."
+    "Notes on paper,",
+    "notes on PDFs."
   ],
   "subtitle": [
-    "A native PDF editor with OCR and",
-    "automatic page straightening."
+    "Xournal++-style handwriting and PDF annotation,",
+    "with OCR and straightening for scans."
   ],
   "chips": [
     [
@@ -26,64 +26,78 @@
       "AppImage"
     ]
   ],
-  "footer": "OCR  ·  auto straighten  ·  auto rotate",
+  "footer": "pen & shapes  ·  .xopp files  ·  OCR",
   "style": "beos",
   "cards": [
     {
-      "path": "../screenshots/haiku-ocr-find.png",
-      "caption": "Find words in the OCR text",
+      "path": "../screenshots/renku-notes.png",
+      "caption": "Notes on ruled paper",
       "crop": [
         0,
-        50,
-        1173,
-        767
+        0,
+        1014,
+        738
       ],
-      "x": 705,
-      "y": 358,
-      "width": 370,
-      "angle": -2
+      "x": 600,
+      "y": 60,
+      "width": 330,
+      "angle": -3
     },
     {
-      "path": "../screenshots/haiku-auto-straighten.png",
+      "path": "../screenshots/renku-annotate-pdf.png",
+      "caption": "Annotating a PDF",
+      "crop": [
+        0,
+        0,
+        1014,
+        738
+      ],
+      "x": 930,
+      "y": 70,
+      "width": 330,
+      "angle": 3
+    },
+    {
+      "path": "../screenshots/renku-ocr-dialog.png",
       "caption": "A crooked scan",
       "crop": [
-        225,
-        120,
-        1160,
-        720
+        645,
+        170,
+        990,
+        560
       ],
-      "x": 578,
-      "y": 70,
-      "width": 262,
+      "x": 640,
+      "y": 380,
+      "width": 200,
       "angle": 0
     },
     {
-      "path": "../screenshots/haiku-straightened.png",
-      "caption": "Straightened",
+      "path": "../screenshots/renku-ocr-find.png",
+      "caption": "Straightened, text found",
       "crop": [
-        225,
-        120,
-        1160,
-        720
+        280,
+        230,
+        1000,
+        640
       ],
-      "x": 998,
-      "y": 70,
-      "width": 262,
+      "x": 1000,
+      "y": 380,
+      "width": 260,
       "angle": 0
     }
   ],
   "arrows": [
     {
       "from": [
-        850,
-        200
+        852,
+        470
       ],
       "to": [
         992,
-        200
+        470
       ],
-      "label": "Auto straighten",
-      "bend": -26,
+      "label": "OCR",
+      "bend": -20,
       "label_pos": "below"
     }
   ]

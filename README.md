@@ -1,7 +1,7 @@
 <!-- Copyright 2026, Ian Dumych, idumych@gmail.com. SPDX-License-Identifier: MIT -->
 # PowerPage
 
-![PowerPage: crooked scans in, clean PDFs out. A crooked scanned page with the Auto straighten dialog, an arrow to the same page straightened, and OCR search finding a word](docs/hero.png)
+![PowerPage: notes on paper, notes on PDFs. Screenshots of notes with recognised shapes on ruled paper, a PDF annotated with a pen and a highlighter, and a crooked scan with an arrow to the same page straightened and a word found in its recognised text](docs/hero.png)
 
 **Handwritten notes and PDF annotation for Renku OS /
 [Haiku](https://www.haiku-os.org), VitruvianOS (V\OS, a BeOS-like OS based on
@@ -63,39 +63,40 @@ therefore distributed under the **AGPL-3.0** (see [Licence](#licence)).
 
 ## Screenshots
 
-Taken on Renku OS in a VM, before the rework into a note-taking app: the
-straightening and text recognition shown are unchanged, the window around them
-now looks like Xournal++'s.
+Taken on Renku OS (nightly build00119) in a VM.
 
 | | |
 |---|---|
-| ![Auto straighten dialog over a crooked scan](docs/screenshots/haiku-auto-straighten.png) | ![The scan straightened](docs/screenshots/haiku-straightened.png) |
-| **Auto straighten** | **The page straightened** |
-| ![A recognised page with "giraffe" found in its text](docs/screenshots/haiku-ocr-find.png) | |
-| **Text recognised and found** | |
+| ![Notes on ruled paper: a heading typed with the text tool, and a rectangle and an ellipse tidied by the shape recogniser](docs/screenshots/renku-notes.png) | ![A PDF annotated with a pen stroke and a highlighter mark](docs/screenshots/renku-annotate-pdf.png) |
+| **Notes on ruled paper, shapes recognised** | **Annotating a PDF** |
+| ![The Journal menu with the Paper background submenu: plain, ruled, staves, graph, dotted, isometric and more](docs/screenshots/renku-paper-menu.png) | ![A journal saved by Xournal++ 1.3.8 open in PowerPage: graph paper with a border, pen, highlighter and text](docs/screenshots/renku-xournalpp-file.png) |
+| **Paper backgrounds** | **A journal saved by Xournal++** |
+| ![The Recognise text (OCR) dialog over a crooked scan](docs/screenshots/renku-ocr-dialog.png) | ![The scan straightened and recognised, with "giraffe" found in its text](docs/screenshots/renku-ocr-find.png) |
+| **Recognising a crooked scan** | **Straightened, recognised, found** |
+| ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) | |
+| **Rotating a page turns its ink too** | |
 
 ## Status
 
-Early development; nothing is released yet. The Xournal++-style rework is
-built but **not yet tested on any platform**.
+Early development; nothing is released yet. The Xournal++-style rework runs on
+Renku OS; what was checked there is listed below. Everything else is written
+but not yet tried by hand.
 
 | Part | State |
 |---|---|
 | Engine: MuPDF rendering, saving, page edits | done (host tests on MuPDF 1.20.3, 1.23, 1.25) |
-| OCR (Tesseract 4/5) | done; on Renku tested with a test build of Tesseract 5.5.5 (HaikuPorts has only 3.05, which PowerPage can't use) |
-| Automatic straightening / rotation | done (deskew via Leptonica on every platform; orientation needs Tesseract) |
-| Journal model and `.xopp` / `.xoj` files | written; not yet tested on any platform |
-| Canvas: pen, highlighter, eraser, shapes, text, images, selection, undo | written; not yet tested on any platform |
-| Window: Xournal++'s menus, two toolbar rows, tool options, colours | written; not yet tested on any platform |
-| Sidebar: pages (move, duplicate, delete), outline, layers | written; not yet tested on any platform |
-| Status bar: page, layer, zoom slider | written; not yet tested on any platform |
-| Journal menu: pages, paper format, colour and background, layers | written; not yet tested on any platform |
-| Files: new, open, annotate PDF, save as `.xopp`, export as PDF, print, recent, drag and drop | written; not yet tested on any platform |
-| Rotation, straightening and OCR on a journal's PDF | written; not yet tested on any platform (the same engine calls were tested on Renku before the rework) |
-| Document tabs, find | done before the rework; not yet tested again |
+| Journal model, `.xopp` / `.xoj` files, PDF export | host tests (62 with MuPDF, also under AddressSanitizer); on Renku: saved, closed and reopened a journal; opened a file saved by Xournal++ 1.3.8; exported a PDF whose text is still searchable (checked with `pdftotext`) |
+| Pen, highlighter, text, shape recogniser | works on Renku |
+| Eraser, selection, cut/copy/paste, vertical space, image tool, other drawing types, undo | written; not yet tried on any platform |
+| Paper backgrounds | ruled with margin works on Renku; the other styles are host-tested against measurements of Xournal++'s exports |
+| Layers, page operations (new, duplicate, move, delete) | written; not yet tried on any platform |
+| Rotation, straightening and OCR on a journal | work on Renku: Auto straighten levelled 2 of 4 scanned pages, OCR recognised 4 pages (374 words), Find found a word in the recognised text, Rotate page turned the ink with the page |
+| Window: menus, toolbars, tabs, sidebar, status bar | works on Renku |
 | Built for V\OS (.deb) and Linux (AppImage) in CI | set up; CI not green yet, packages not yet tested |
 
-**Known limits.** A journal whose background PDF has moved can't be pointed at
+**Known limits.** OCR needs Tesseract's language files: the packages ship
+them, but a build run from its folder greys out OCR unless
+`TESSDATA_PREFIX` points at a `tessdata` folder. A journal whose background PDF has moved can't be pointed at
 its new place from the app yet: put the PDF back, or next to the journal.
 Images dropped on a page are centred on the current page. Rotating,
 straightening and recognising pages clear the undo history. Password-protected
@@ -120,8 +121,9 @@ The full list, with the reasons, is in `docs/ui.md`.
 
 | Platform | State |
 |---|---|
-| Renku OS / Haiku R1/beta6 (x86_64) | the PDF editor before the rework tested in QEMU; the rework not yet |
-| Linux (Hokku, X11) | the PDF editor before the rework tested under Xvfb; the rework not yet |
+| Renku OS (x86_64, nightly build00119) | built and run in QEMU; see Status for what was checked |
+| Haiku R1/beta6 (x86_64) | not yet tried with the rework (the PDF editor before it was) |
+| Linux (Hokku) | not yet tried with the rework; stylus pressure needs Hokku to pass it on (it doesn't yet) |
 | VitruvianOS 0.6 | a .deb set up in CI (not green yet); not yet tested |
 
 ## Using it
