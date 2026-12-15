@@ -15,7 +15,7 @@
 // - kOcrSearchableImage: the invisible layer, AddOcrLayer().
 // - kOcrEditableText: after the page's content, white over each line of
 //   text (a box along the line, turned with it), then the words as visible
-//   text: Helvetica, sized to the line, stretched (Tz) to each word's width,
+//   text: Helvetica, sized to the line's capitals, stretched (Tz) to each word's width,
 //   in the colour of the word's ink. What isn't a text line stays as it
 //   was, pictures included.
 // - kOcrFinePageContent: before the page's content, white over the whole
@@ -243,17 +243,17 @@ struct LineText {
 };
 
 
-// Where each line's text goes. The baseline is the highest bottom of its
-// words (a word without descenders sits on it; tiny ones, punctuation,
-// don't count), the size from the height above it, or from the whole line
-// if that is more.
-// shortcut: a line of x-height letters only comes out small; upgrade by
-// having recognition pass Tesseract's baselines and x-heights.
+// Where each line's text goes: on Tesseract's baseline, sized so that
+// Helvetica's capitals are as tall as the line's (OcrWord::capHeight).
+// Without those, the baseline is the highest bottom of its words (a word
+// without descenders sits on it; tiny ones, punctuation, don't count), the
+// size from the height above it, or from the whole line if that is more.
 std::map<int, LineText>
 LayOutLines(const std::vector<OcrWord>& words)
 {
 	std::map<int, OcrLineFrame> frames = OcrLineFrames(words);
 	std::map<int, LineText> lines;
+	std::map<int, std::vector<float>> baselines;
 	for (const OcrWord& word : words) {
 		LineText& line = lines[word.line];
 		line.frame = frames[word.line];
@@ -261,19 +261,31 @@ LayOutLines(const std::vector<OcrWord>& words)
 		OcrSpan span = OcrWordSpan(word, line.frame);
 		line.left = std::min(line.left, span.left);
 		line.right = std::max(line.right, span.right);
+		if (word.capHeight > 0) {
+			line.size = word.capHeight / kAscent;
+			baselines[word.line].push_back(span.bottom - word.descent);
+		}
+	}
+	for (auto& entry : baselines) {
+		// The median: a word's own box can be off by a pixel or two.
+		std::vector<float>& found = entry.second;
+		std::nth_element(found.begin(), found.begin() + found.size() / 2,
+			found.end());
+		lines[entry.first].baseline = found[found.size() / 2];
 	}
 	for (const OcrWord& word : words) {
 		LineText& line = lines[word.line];
 		OcrSpan span = OcrWordSpan(word, line.frame);
-		if (span.bottom - span.top
+		if (line.size == 0 && span.bottom - span.top
 				> 0.4f * (line.frame.bottom - line.frame.top))
 			line.baseline = std::min(line.baseline, span.bottom);
 	}
 	for (auto& entry : lines) {
 		LineText& line = entry.second;
 		float top = line.frame.top;
-		line.size = std::max({(line.baseline - top) / kAscent,
-			(line.frame.bottom - top) / (kAscent + kDescent), 1.0f});
+		if (line.size == 0)
+			line.size = std::max({(line.baseline - top) / kAscent,
+				(line.frame.bottom - top) / (kAscent + kDescent), 1.0f});
 	}
 	return lines;
 }

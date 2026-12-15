@@ -388,6 +388,14 @@ RecogniseContent(const Document& document, int page,
 			word.angle = angle;
 			word.line = line;
 			word.confidence = it->Confidence(tesseract::RIL_WORD);
+			int x1, y1, x2, y2;
+			float rowHeight, descenders, ascenders;
+			if (it->Baseline(tesseract::RIL_WORD, &x1, &y1, &x2, &y2)) {
+				it->RowAttributes(&rowHeight, &descenders, &ascenders);
+				// rowHeight is x-height + ascenders - descenders
+				word.capHeight = (rowHeight + descenders) * scale;
+				word.descent = (bottom - (y1 + y2) / 2.0f) * scale;
+			}
 			content.words.push_back(std::move(word));
 		} while (it->Next(tesseract::RIL_WORD));
 	}

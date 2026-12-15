@@ -916,6 +916,46 @@ TEST(OcrAutomaticResolution)
 }
 
 
+// The visible text sits on Tesseract's baseline and takes its capital
+// height (OcrWord::descent, capHeight), not guesses from the word boxes.
+TEST(OcrLineMeasures)
+{
+	if (NoOcr("OcrLineMeasures"))
+		return;
+	auto document = fixtures::Open(fixtures::Path("clean.pdf"));
+	if (!document)
+		return;
+	OcrOptions options;
+	OcrPageContent content;
+	CHECK(RecognisePageContent(*document, 0, options, &content).Ok());
+	int descending = 0, sitting = 0, tall = 0;
+	for (const OcrWord& word : content.words) {
+		CHECK(word.capHeight > 0);
+		if (word.capHeight <= 0)
+			break;
+		// A comma's tail is too short to tell either way.
+		if (word.text.find_first_of(",;") != std::string::npos)
+			continue;
+		bool descends = word.text.find_first_of("gjpqy()") != std::string::npos;
+		bool rises = word.text.find_first_of(
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZbdfhklt") != std::string::npos;
+		if (descends) {
+			descending++;
+			CHECK(word.descent > 0.15f * word.capHeight);
+		} else {
+			sitting++;
+			CHECK(fabsf(word.descent) <= 1);
+			if (rises) {
+				tall++;
+				CHECK(fabsf(word.capHeight - word.box.Height())
+					<= 0.15f * word.box.Height());
+			}
+		}
+	}
+	CHECK(descending > 5 && sitting > 5 && tall > 5);
+}
+
+
 TEST(OcrPictureRegions)
 {
 	if (NoOcr("OcrPictureRegions"))

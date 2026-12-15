@@ -250,6 +250,11 @@ struct OcrWord {
 	float angle = 0;
 	int line = 0;					// words with the same line id share a line
 	float confidence = 0;			// 0..100
+	// Tesseract's measures of the word's line, points: how far the box's
+	// bottom lies below the baseline, and the height of capitals and
+	// ascenders above it. capHeight 0: not known, guessed from the boxes.
+	float descent = 0;
+	float capHeight = 0;
 };
 
 // What recognition found on a page, for WriteOcrOutput().
