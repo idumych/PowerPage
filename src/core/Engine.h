@@ -229,6 +229,11 @@ public:
 	// Moves one page so that it ends up at index "to".
 			Status				MovePage(int from, int to);
 			Status				DeletePages(const std::vector<int>& pages);
+	// A new, unsaved document with copies of these pages of source, in
+	// this order ("Create a new document" in the OCR dialog).
+	static	Status				CreateFromPages(const Document& source,
+									const std::vector<int>& pages,
+									std::unique_ptr<Document>* _document);
 	// Inserts a page made from an image before index (PageCount() =
 	// append).
 			Status				InsertImagePage(int index,
@@ -280,20 +285,37 @@ private:
 
 
 enum OcrOutput {
-	// Keep the page image, add invisible text over it (default).
+	// Keep the page as it is and add invisible text over it (default):
+	// searchable and selectable, nothing visible changes.
 	kOcrSearchableImage = 0,
-	// Replace the page by the recognised text only (no image). Optional:
-	// an engine may return kStatusUnsupported.
-	kOcrTextOnly
+	// Put the recognised text on the page as visible, real text and white
+	// out the parts of the scan it came from; pictures stay as they are.
+	kOcrEditableText,
+	// Replace the page by new content: the recognised text and the
+	// pictures cut from the scan, on white (cleans up a scanned page).
+	kOcrFinePageContent
 };
 
 struct OcrOptions {
 	// Tesseract language codes, e.g. {"eng", "deu"}; must be installed.
 	std::vector<std::string> languages = {"eng"};
-	int dpi = 300;					// the page is rendered at this resolution
+	// The page is rendered at this resolution; 0 = automatic: a scanned
+	// page's own image resolution (kept within 200..600), else 300.
+	int dpi = 300;
 	bool skipPagesWithText = true;	// PageHasText() pages are left alone
-	// Fix orientation and skew (AutoStraighten) before recognising.
-	bool straightenFirst = false;
+	// Find the skew and the orientation (DetectSkew, DetectOrientation) and
+	// recognise a corrected copy of the page.
+	bool detectSkew = false;
+	bool detectRotation = false;
+	// Also apply what was detected to the page itself (StraightenPage,
+	// /Rotate). When false the page stays as it is and the text is placed
+	// on it at the page's own angle.
+	bool fixPage = true;
+	// Leave out of what is recognised: the page's own (born-digital) text,
+	// its annotations (comments), its form fields.
+	bool ignoreExistingText = false;
+	bool ignoreComments = false;
+	bool ignoreFormFields = false;
 	OcrOutput output = kOcrSearchableImage;
 	// Where the *.traineddata files are; empty = DefaultTessdataDir().
 	std::string tessdataDir;

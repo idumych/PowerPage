@@ -222,8 +222,23 @@ float ProjectionProfileSkew(const Raster& grey, float range, float* _score);
 
 struct OcrWord {
 	std::string text;				// UTF-8, no spaces
-	RectF box;						// page space (as displayed), points
+	// Page space (as displayed), points: the word's upright box, turned by
+	// angle (degrees, clockwise) about its centre to lie on the page. The
+	// angle is 0 unless the page was recognised straightened but left
+	// crooked (OcrOptions::fixPage false).
+	RectF box;
+	float angle = 0;
 	int line = 0;					// words with the same line id share a line
+	float confidence = 0;			// 0..100
+};
+
+// What recognition found on a page, for WriteOcrOutput().
+struct OcrPageContent {
+	std::vector<OcrWord> words;
+	// Picture regions (Tesseract's image blocks), page space, upright boxes
+	// turned by angle like the words.
+	std::vector<RectF> pictures;
+	float angle = 0;
 };
 
 // Name the OCR layer's font carries (/Name), how GetPageText() tells OCR
@@ -237,6 +252,11 @@ bool RemoveOcrLayer(fz_context* ctx, Document::Impl& impl, int page);
 // one). The page's own content is left as it is.
 void AddOcrLayer(fz_context* ctx, Document::Impl& impl, int page,
 	const std::vector<OcrWord>& words);
+// Writes recognition's result to the page as the output type asks:
+// kOcrSearchableImage = AddOcrLayer(); the others change what the page
+// shows (OcrOutput in Engine.h). Replaces an earlier OCR result.
+Status WriteOcrOutput(fz_context* ctx, Document::Impl& impl, int page,
+	const OcrPageContent& content, OcrOutput output);
 
 // Gives the page a Resources dictionary of its own (a shallow copy of an
 // inherited or shared one), and the same for its sub-dictionary "key"

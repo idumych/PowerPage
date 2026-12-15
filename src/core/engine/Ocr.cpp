@@ -221,8 +221,10 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 		return Status();
 	}
 
-	if (options.straightenFirst) {
+	if (options.fixPage && (options.detectSkew || options.detectRotation)) {
 		AutoStraightenOptions straighten;
+		straighten.fixSkew = options.detectSkew;
+		straighten.fixOrientation = options.detectRotation;
 		std::vector<StraightenResult> done;
 		Status status = AutoStraighten(document, {page}, straighten, nullptr,
 			&done);
@@ -475,9 +477,9 @@ OcrDocument(Document& document, const std::vector<int>& pages,
 {
 	if (_results != nullptr)
 		_results->clear();
-	if (options.output == kOcrTextOnly)
-		return Status(kStatusUnsupported, "Replacing pages by their text is "
-			"not supported yet.");
+	if (options.output != kOcrSearchableImage)
+		return Status(kStatusUnsupported, "This kind of OCR output is not "
+			"supported yet.");
 	if (options.languages.empty())
 		return Status(kStatusBadValue, "No language is chosen for text "
 			"recognition.");

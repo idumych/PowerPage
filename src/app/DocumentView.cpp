@@ -807,7 +807,8 @@ DocumentView::MessageReceived(BMessage* message)
 				options.languages.push_back(message->GetString("language", i,
 					"eng"));
 			options.dpi = message->GetInt32("dpi", 300);
-			options.straightenFirst = message->GetBool("straighten", true);
+			options.detectSkew = options.detectRotation
+				= message->GetBool("straighten", true);
 			options.skipPagesWithText = message->GetBool("skip text", true);
 			options.output = (pp::OcrOutput)message->GetInt32("output",
 				pp::kOcrSearchableImage);

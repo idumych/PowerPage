@@ -342,7 +342,7 @@ TEST(OcrOptionsChecked)
 		kStatusOcrUnavailable);
 	options.tessdataDir = "";
 	CHECK(!OcrPage(*document, 7, options, nullptr, &result).Ok());
-	options.output = kOcrTextOnly;
+	options.output = kOcrFinePageContent;
 	CHECK_EQ(OcrPage(*document, 0, options, nullptr, &result).Code(),
 		kStatusUnsupported);
 	CHECK(!document->IsModified());
@@ -569,7 +569,7 @@ TEST(OcrStraightenFirst)
 		return;
 	fixtures::Truth clean = fixtures::Load("clean.pdf");
 	OcrOptions options;
-	options.straightenFirst = true;
+	options.detectSkew = options.detectRotation = true;
 	OcrPageResult result;
 	// Page 11: tilted 7 degrees, noisy.
 	CHECK(OcrPage(*document, 10, options, nullptr, &result).Ok());
