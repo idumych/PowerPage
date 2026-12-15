@@ -15,9 +15,9 @@
 // - kOcrSearchableImage: the invisible layer, AddOcrLayer().
 // - kOcrEditableText: after the page's content, white over each line of
 //   text (a box along the line, turned with it), then the words as visible
-//   text: Helvetica, sized to the line's capitals, stretched (Tz) to each word's width,
-//   in the colour of the word's ink. What isn't a text line stays as it
-//   was, pictures included.
+//   text: Helvetica, sized to the line's capitals, stretched (Tz) to the
+//   line's width, each word at its place, in the colour of the word's ink.
+//   What isn't a text line stays as it was, pictures included.
 // - kOcrFinePageContent: before the page's content, white over the whole
 //   page and a clip to the picture regions, so that of the page's own
 //   content only the pictures show, at their own quality (the scan's image
@@ -315,6 +315,24 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 	const std::map<int, LineText>& lines, const Raster& raster, float scale,
 	fz_matrix toUser, std::vector<bool>* _usedSlots)
 {
+	// One stretch (Tz) for each line, so that its letters keep one width:
+	// stretched to each word's box, a short word's side bearings throw it
+	// off ("a" came out squeezed).
+	std::vector<float> advances(words.size(), 0);
+	std::map<int, std::pair<float, float>> widths;	// boxes, natural
+	for (size_t i = 0; i < words.size(); i++) {
+		for (int c : DecodeUtf8(words[i].text)) {
+			int slot, code;
+			float width;
+			fonts.Encode(c, &slot, &code, &width);
+			advances[i] += width;
+		}
+		const LineText& line = lines.at(words[i].line);
+		OcrSpan span = OcrWordSpan(words[i], line.frame);
+		widths[words[i].line].first += span.right - span.left;
+		widths[words[i].line].second += advances[i] * line.size;
+	}
+
 	std::string text = "BT\n";
 	int currentSlot = -1;
 	float currentSize = -1;
@@ -336,15 +354,11 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 			int code;
 		};
 		std::vector<Code> codes;
-		float wordAdvance = 0;
-		for (size_t k = 0; k < chars.size(); k++) {
+		for (int c : chars) {
 			Code code;
 			float width;
-			fonts.Encode(chars[k], &code.slot, &code.code, &width);
+			fonts.Encode(c, &code.slot, &code.code, &width);
 			codes.push_back(code);
-			// The word's own characters are stretched over its box.
-			if (chars[k] != ' ' || k + 1 < chars.size())
-				wordAdvance += width;
 		}
 
 		float rgb[3];
@@ -363,9 +377,17 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 			std::copy(rgb, rgb + 3, currentColour);
 		}
 
-		float natural = wordAdvance * line.size;
-		float stretch = natural > 0
-			? (span.right - span.left) / natural * 100 : 100;
+		const std::pair<float, float>& sums = widths[word.line];
+		float stretch = sums.second > 0 ? sums.first / sums.second * 100 : 100;
+		// but never into the next word
+		float natural = advances[i] * line.size;
+		if (i + 1 < words.size() && words[i + 1].line == word.line
+			&& natural > 0) {
+			float room = OcrWordSpan(words[i + 1], line.frame).left
+				- span.left - 0.15f * line.size;
+			stretch = std::min(stretch, std::max(room, span.right - span.left)
+				/ natural * 100);
+		}
 		text += PdfNumber(stretch) + " Tz\n";
 		fz_point origin = OcrFramePoint(line.frame, span.left, line.baseline);
 		fz_matrix matrix = fz_concat(fz_make_matrix(line.frame.u.x,
