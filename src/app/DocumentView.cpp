@@ -1065,8 +1065,10 @@ DocumentView::_JobDone(BMessage* message)
 				}
 			}, index);
 		}
-	} else
+	} else if (kind != kMsgRunOcr || *fOcrCopy == NULL) {
+		// (recognising into a new document leaves this one's PDF alone)
 		_PdfChanged();
+	}
 
 	int32 code = message->GetInt32("status", pp::kStatusError);
 	BString text = message->GetString("message", "");
