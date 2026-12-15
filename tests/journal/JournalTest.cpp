@@ -183,7 +183,8 @@ TEST(JournalUndoStack)
 	CHECK(changed.size() == 1 && changed[0] == 0);
 	CHECK(journal.Pages()[0].layers[0].elements.empty());
 	CHECK(journal.Revision() > revision);
-	CHECK(journal.IsModified());
+	// back where it started, which counts as saved
+	CHECK(!journal.IsModified());
 	CHECK(undo.CanRedo());
 	CHECK_EQ(undo.RedoLabel(), std::string("Redo pen stroke"));
 	undo.Redo(journal);
@@ -217,6 +218,75 @@ TEST(JournalUndoStack)
 	}
 	CHECK_EQ(steps, 3);
 	CHECK_EQ(undo.RedoLabel(), std::string("Redo step 2"));
+}
+
+
+namespace {
+
+
+// An edit as the app makes it: a step, then the modified flag.
+void
+Edit(Journal& journal, UndoStack& undo)
+{
+	undo.Begin(journal, {0}, "pen stroke");
+	journal.Pages()[0].layers[0].elements.push_back(Line(0, 0, 10, 10));
+	undo.Commit(journal);
+	journal.SetModified();
+}
+
+
+}	// namespace
+
+
+TEST(JournalUndoSavedState)
+{
+	Journal journal;
+	UndoStack undo;
+	Edit(journal, undo);
+	journal.SetModified(false);
+	undo.SetSaved();
+
+	Edit(journal, undo);
+	CHECK(journal.IsModified());
+	undo.Undo(journal);
+	CHECK(!journal.IsModified());
+	undo.Redo(journal);
+	CHECK(journal.IsModified());
+	undo.Undo(journal);
+	undo.Undo(journal);
+	CHECK(journal.IsModified());
+	undo.Redo(journal);
+	CHECK(!journal.IsModified());
+
+	// A new step after undoing past the save: no way back to it.
+	undo.Undo(journal);
+	Edit(journal, undo);
+	undo.Undo(journal);
+	CHECK(journal.IsModified());
+	undo.Redo(journal);
+	CHECK(journal.IsModified());
+
+	// Saved, then the history goes (a PDF change): every step differs
+	// from the file now.
+	journal.SetModified(false);
+	undo.SetSaved();
+	Edit(journal, undo);
+	undo.Clear();
+	Edit(journal, undo);
+	undo.Undo(journal);
+	CHECK(journal.IsModified());
+
+	// The saved step falls off the bottom of the history.
+	undo.Clear();
+	undo.limit = 2;
+	journal.SetModified(false);
+	undo.SetSaved();
+	for (int i = 0; i < 3; i++)
+		Edit(journal, undo);
+	while (undo.CanUndo()) {
+		undo.Undo(journal);
+		CHECK(journal.IsModified());
+	}
 }
 
 

@@ -587,6 +587,9 @@ DocumentView::MessageReceived(BMessage* message)
 		{
 			float width = message->GetFloat("width", 595);
 			float height = message->GetFloat("height", 842);
+			const pp::SizeF& size = fJournal->Pages()[page].size;
+			if (size.width == width && size.height == height)
+				break;
 			_PageEdit(page, B_TRANSLATE("paper format"),
 				[=](pp::JournalPage& journalPage) {
 					journalPage.size.width = width;
@@ -597,6 +600,8 @@ DocumentView::MessageReceived(BMessage* message)
 		case kMsgPaperColorChosen:
 		{
 			uint32 color = message->GetUInt32("color", 0xffffffff);
+			if (fJournal->Pages()[page].background.color == color)
+				break;
 			_PageEdit(page, B_TRANSLATE("paper colour"),
 				[=](pp::JournalPage& journalPage) {
 					journalPage.background.color = color;
@@ -607,6 +612,10 @@ DocumentView::MessageReceived(BMessage* message)
 		{
 			int32 style = message->GetInt32("style", pp::kPaperPlain);
 			BString config = message->GetString("config", "");
+			const pp::Background& current = fJournal->Pages()[page].background;
+			if (current.kind == pp::kBackgroundPaper && current.style == style
+				&& current.config == config.String())
+				break;
 			_PageEdit(page, B_TRANSLATE("paper background"),
 				[=](pp::JournalPage& journalPage) {
 					pp::Background& background = journalPage.background;
@@ -623,6 +632,18 @@ DocumentView::MessageReceived(BMessage* message)
 		{
 			pp::Background paper = fJournal->Pages()[page].background;
 			if (paper.kind != pp::kBackgroundPaper)
+				break;
+			bool differs = false;
+			for (const pp::JournalPage& other : fJournal->Pages()) {
+				const pp::Background& background = other.background;
+				if (background.kind == pp::kBackgroundPaper
+					&& (background.style != paper.style
+						|| background.color != paper.color
+						|| background.config != paper.config))
+					differs = true;
+			}
+			// every paper page has it already: nothing to undo
+			if (!differs)
 				break;
 			// PDF and image pages keep their backgrounds
 			_PageOperation(B_TRANSLATE("paper background"), [=]() {
@@ -696,6 +717,10 @@ DocumentView::MessageReceived(BMessage* message)
 		{
 			int32 layer = CurrentLayer();
 			std::string name = message->GetString("text", "");
+			// unchanged, or the "Layer N" shown for a layer without a name
+			if (name == LayersView::LayerName(fJournal->Pages()[page], layer)
+					.String())
+				break;
 			_PageEdit(page, B_TRANSLATE("rename layer"),
 				[=](pp::JournalPage& journalPage) {
 					journalPage.layers[layer].name = name;
@@ -1425,6 +1450,7 @@ DocumentView::Save(const char* path)
 		alert->Go(NULL);
 		return B_ERROR;
 	}
+	fCanvas->UndoHistory().SetSaved();
 	_Notify(kMsgDocumentChanged);
 	return B_OK;
 }

@@ -58,11 +58,18 @@ UndoStack::Commit(const Journal& journal)
 				fPending.after.push_back(JournalPage());
 		}
 	}
+	// the saved state was undone and replaced: no step leads back to it
+	if (fSaved != kNotSaved && fSaved > fNext)
+		fSaved = kNotSaved;
 	fSteps.resize(fNext);
 	fSteps.push_back(std::move(fPending));
 	fPending = Step();
-	if (limit > 0 && fSteps.size() > limit)
-		fSteps.erase(fSteps.begin(), fSteps.end() - limit);
+	if (limit > 0 && fSteps.size() > limit) {
+		size_t dropped = fSteps.size() - limit;
+		fSteps.erase(fSteps.begin(), fSteps.begin() + dropped);
+		fSaved = fSaved != kNotSaved && fSaved >= dropped
+			? fSaved - dropped : kNotSaved;
+	}
 	fNext = fSteps.size();
 }
 
@@ -100,7 +107,7 @@ namespace {
 
 std::vector<int>
 Restore(Journal& journal, bool structural, const std::vector<int>& pages,
-	const std::vector<JournalPage>& snapshot)
+	const std::vector<JournalPage>& snapshot, bool saved)
 {
 	std::vector<JournalPage>& all = journal.Pages();
 	std::vector<int> changed;
@@ -116,7 +123,10 @@ Restore(Journal& journal, bool structural, const std::vector<int>& pages,
 			changed.push_back(pages[k]);
 		}
 	}
+	// the revision moves on even back at the saved state
 	journal.SetModified();
+	if (saved)
+		journal.SetModified(false);
 	return changed;
 }
 
@@ -130,7 +140,8 @@ UndoStack::Undo(Journal& journal)
 	if (!CanUndo())
 		return {};
 	const Step& step = fSteps[--fNext];
-	return Restore(journal, step.structural, step.pages, step.before);
+	return Restore(journal, step.structural, step.pages, step.before,
+		fNext == fSaved);
 }
 
 
@@ -140,7 +151,15 @@ UndoStack::Redo(Journal& journal)
 	if (!CanRedo())
 		return {};
 	const Step& step = fSteps[fNext++];
-	return Restore(journal, step.structural, step.pages, step.after);
+	return Restore(journal, step.structural, step.pages, step.after,
+		fNext == fSaved);
+}
+
+
+void
+UndoStack::SetSaved()
+{
+	fSaved = fNext;
 }
 
 
@@ -149,6 +168,8 @@ UndoStack::Clear()
 {
 	fSteps.clear();
 	fNext = 0;
+	// what the journal was when saved is gone with the steps
+	fSaved = kNotSaved;
 	fPending = Step();
 	fHavePending = false;
 }
