@@ -171,7 +171,7 @@ TabBar::MouseDown(BPoint where)
 			return;
 		}
 		BMessage message(kMsgTabSelected);
-		message.AddInt32("index", i);
+		message.AddInt32("tab", i);
 		Window()->PostMessage(&message);
 		return;
 	}
@@ -183,7 +183,7 @@ TabBar::MouseUp(BPoint where)
 {
 	if (fPressedClose >= 0 && _TabFrame(fPressedClose).Contains(where)) {
 		BMessage message(kMsgCloseTab);
-		message.AddInt32("index", fPressedClose);
+		message.AddInt32("tab", fPressedClose);
 		Window()->PostMessage(&message);
 	}
 	fPressedClose = -1;

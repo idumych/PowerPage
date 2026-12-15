@@ -1388,10 +1388,10 @@ MainWindow::MessageReceived(BMessage* message)
 				document->Print();
 			break;
 		case kMsgCloseTab:
-			_Close(message->GetInt32("index", fActive));
+			_Close(message->GetInt32("tab", fActive));
 			break;
 		case kMsgTabSelected:
-			_Select(message->GetInt32("index", 0));
+			_Select(message->GetInt32("tab", 0));
 			break;
 
 		// Edit

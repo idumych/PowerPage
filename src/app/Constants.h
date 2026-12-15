@@ -24,7 +24,7 @@ enum {
 	kMsgOpenPanel			= 'OpPn',
 	kMsgAnnotatePdf			= 'AnPd',	// an open panel for a PDF
 	kMsgOpen				= 'Open',	// "refs"
-	kMsgCloseTab			= 'ClTb',	// optional "index"
+	kMsgCloseTab			= 'ClTb',	// optional "tab" (not "index": menu items add their own)
 	kMsgSave				= 'Save',
 	kMsgSaveAs				= 'SvAs',
 	kMsgSavePanelDone		= 'SvPD',
@@ -133,7 +133,7 @@ enum {
 	// Notifications
 	kMsgDocumentChanged		= 'DcCh',	// document -> window, "source"
 	kMsgPageRendered		= 'PgRn',	// Renderer -> its request's target
-	kMsgTabSelected			= 'TbSl',	// "index"
+	kMsgTabSelected			= 'TbSl',	// "tab"
 	kMsgStatusText			= 'StTx',	// "text"
 };
 

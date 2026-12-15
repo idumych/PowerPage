@@ -12,8 +12,8 @@
 
 
 // Document tabs: one per open document, each with a close button, and a
-// "+" that opens another. Sends kMsgTabSelected ("index"), kMsgCloseTab
-// ("index") and kMsgOpenPanel to the window.
+// "+" that opens another. Sends kMsgTabSelected ("tab"), kMsgCloseTab
+// ("tab") and kMsgOpenPanel to the window.
 class TabBar : public BView {
 public:
 								TabBar();
