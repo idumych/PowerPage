@@ -175,7 +175,8 @@ DocumentView::DocumentView(std::unique_ptr<pp::Journal> journal,
 	fCurrentHit(-1),
 	fPendingBackwards(false),
 	fLostText(new std::vector<int>),
-	fOcrCopy(new std::shared_ptr<pp::Document>)
+	fOcrCopy(new std::shared_ptr<pp::Document>),
+	fOcrCopies(0)
 {
 	fCanvas = new JournalView(fJournal.get(), fRenderer);
 	BScrollView* canvasScroll = new BScrollView("canvas scroll", fCanvas, 0,
@@ -462,6 +463,34 @@ void
 DocumentView::MessageReceived(BMessage* message)
 {
 	int32 page = CurrentPage();
+
+	// the sidebar's and the dialogs' page and layer changes wait for the
+	// job working on the pages
+	if (fBusy) {
+		switch (message->what) {
+			case kMsgNewPageBefore:
+			case kMsgNewPageAfter:
+			case kMsgNewPageAtEnd:
+			case kMsgDuplicatePage:
+			case kMsgDeletePage:
+			case kMsgMovePageUp:
+			case kMsgMovePageDown:
+			case kMsgMovePage:
+			case kMsgAppendPdfPages:
+			case kMsgPaperFormatChosen:
+			case kMsgPaperColorChosen:
+			case kMsgPaperStyle:
+			case kMsgPaperToAllPages:
+			case kMsgAddLayerAbove:
+			case kMsgAddLayerBelow:
+			case kMsgDeleteLayer:
+			case kMsgMergeLayerDown:
+			case kMsgLayerRenamed:
+			case kMsgLayerVisibility:
+			case kMsgRunRotate:
+				return;
+		}
+	}
 
 	switch (message->what) {
 		// from the canvas
@@ -765,11 +794,18 @@ DocumentView::MessageReceived(BMessage* message)
 		case kMsgRunRotate:
 		{
 			int32 delta = message->GetInt32("delta", 90);
+			fCanvas->EndTextEdit();
 			pp::Status status;
 			bool turned = false;
+			// a PDF page that two journal pages show turns once
+			std::set<int> turnedPdfPages;
 			for (int32 i = 0; message->HasInt32("pages", i); i++) {
-				pp::Status result = fJournal->RotatePage(
-					message->GetInt32("pages", i, 0), delta);
+				int32 index = message->GetInt32("pages", i, 0);
+				std::vector<int> pdfPage = PdfPages({(int)index});
+				if (!pdfPage.empty()
+					&& !turnedPdfPages.insert(pdfPage[0]).second)
+					continue;
+				pp::Status result = fJournal->RotatePage(index, delta);
 				if (!result.Ok())
 					status = result;
 				else
@@ -863,8 +899,8 @@ DocumentView::MessageReceived(BMessage* message)
 			bool newDocument = message->GetBool("new document", false);
 			std::shared_ptr<pp::Document> pdf = fJournal->Pdf();
 			std::shared_ptr<std::shared_ptr<pp::Document> > copy = fOcrCopy;
-			_RunJob(B_TRANSLATE("Recognising text"), kMsgRunOcr,
-				[=](pp::ProgressFunc progress) {
+			std::function<pp::Status(pp::ProgressFunc)> work
+				= [=](pp::ProgressFunc progress) {
 					// a new document: a copy of the pages, recognised there
 					// and opened in a new tab by _JobDone()
 					// shortcut: only the PDF pages are copied, not what was
@@ -913,7 +949,10 @@ DocumentView::MessageReceived(BMessage* message)
 					if (status.Ok())
 						return pp::Status(pp::kStatusOk, text.String());
 					return status;
-				});
+				};
+			// recognising in place can leave a page without its old text
+			_RunJob(B_TRANSLATE("Recognising text"), kMsgRunOcr,
+				newDocument ? work : _KeepingTrackOfText(pages, work));
 			break;
 		}
 		case kMsgJobDone:
@@ -921,6 +960,8 @@ DocumentView::MessageReceived(BMessage* message)
 			break;
 		case kMsgExportDone:
 		{
+			fBusy = false;
+			_Notify(kMsgDocumentChanged);
 			if (message->GetInt32("status", pp::kStatusError)
 					== pp::kStatusOk) {
 				BString text;
@@ -989,6 +1030,7 @@ void
 DocumentView::_PageOperation(const char* label, std::function<void()> change,
 	int32 goTo)
 {
+	fCanvas->EndTextEdit();
 	pp::UndoStack& undo = fCanvas->UndoHistory();
 	undo.BeginStructural(*fJournal, label);
 	change();
@@ -1005,6 +1047,7 @@ void
 DocumentView::_PageEdit(int32 page, const char* label,
 	std::function<void(pp::JournalPage&)> change, bool relayout)
 {
+	fCanvas->EndTextEdit();
 	pp::UndoStack& undo = fCanvas->UndoHistory();
 	undo.Begin(*fJournal, {(int)page}, label);
 	change(fJournal->Pages()[page]);
@@ -1021,6 +1064,7 @@ DocumentView::_PageEdit(int32 page, const char* label,
 void
 DocumentView::_PdfChanged()
 {
+	fCanvas->EndTextEdit();
 	fJournal->SyncWithPdf();
 	fJournal->SetModified();
 	fCanvas->UndoHistory().Clear();
@@ -1038,6 +1082,7 @@ DocumentView::_RunJob(const char* title, uint32 kind,
 {
 	if (fBusy)
 		return;
+	fCanvas->EndTextEdit();
 	fBusy = true;
 	fJobRevision = fJournal->Pdf() != NULL ? fJournal->Pdf()->Revision() : 0;
 	_EndStraighten(false);
@@ -1109,7 +1154,8 @@ DocumentView::_JobDone(BMessage* message)
 	BString text = message->GetString("message", "");
 	if (!fLostText->empty()) {
 		// straightening moved the words away from their OCR text, so the
-		// engine dropped it: offer to recognise those pages again
+		// engine dropped it (or recognising them failed): offer to
+		// recognise those pages again
 		std::vector<int> pages;
 		for (int pdfPage : *fLostText) {
 			int32 journalPage = JournalPage(pdfPage);
@@ -1119,12 +1165,17 @@ DocumentView::_JobDone(BMessage* message)
 		fLostText->clear();
 		std::string range = pp::FormatPageRange(pages);
 		if (pp::OcrAvailable() && !pages.empty()) {
+			bool ocr = kind == kMsgRunOcr;
 			BString question;
-			question.SetToFormat(B_TRANSLATE("Straightening removed the "
-				"recognised text of page(s) %s, because it no longer lay "
-				"over the words. Recognise their text again?"),
+			question.SetToFormat(ocr
+				? B_TRANSLATE("Page(s) %s lost their recognised text. "
+					"Recognise their text again?")
+				: B_TRANSLATE("Straightening removed the "
+					"recognised text of page(s) %s, because it no longer lay "
+					"over the words. Recognise their text again?"),
 				range.c_str());
-			BAlert* alert = new BAlert(B_TRANSLATE("Straighten"), question,
+			BAlert* alert = new BAlert(ocr ? B_TRANSLATE("Recognise text")
+					: B_TRANSLATE("Straighten"), question,
 				B_TRANSLATE("Not now"),
 				B_TRANSLATE("Recognise text" B_UTF8_ELLIPSIS), NULL,
 				B_WIDTH_AS_USUAL, B_INFO_ALERT);
@@ -1147,9 +1198,16 @@ DocumentView::_JobDone(BMessage* message)
 			? pp::Journal::FromPdf(copy, &journal)
 			: pp::Status((pp::StatusCode)code, text.String());
 		if (status.Ok() && Window() != NULL) {
+			// only in memory: closing it asks to save it
+			journal->SetModified();
 			BString title;
-			title.SetToFormat(B_TRANSLATE("%s (recognised)"),
-				BaseName().String());
+			if (++fOcrCopies == 1) {
+				title.SetToFormat(B_TRANSLATE("%s (recognised)"),
+					BaseName().String());
+			} else {
+				title.SetToFormat(B_TRANSLATE("%s (recognised %d)"),
+					BaseName().String(), (int)fOcrCopies);
+			}
 			BMessage open(kMsgOpenJournal);
 			open.AddPointer("journal", journal.release());
 			open.AddString("title", title);
@@ -1447,6 +1505,7 @@ DocumentView::Save(const char* path)
 {
 	// shortcut: on the window thread, as Save() may save the background
 	// PDF too; move it to a job if large journals stall the window
+	fCanvas->EndTextEdit();
 	pp::Status status = fJournal->Save(path != NULL ? path
 		: fJournal->Path());
 	if (!status.Ok()) {
@@ -1465,6 +1524,12 @@ DocumentView::Save(const char* path)
 void
 DocumentView::ExportPdf(const char* path)
 {
+	if (fBusy)
+		return;
+	fCanvas->EndTextEdit();
+	// busy until kMsgExportDone, so that the journal isn't closed (or the
+	// app quit) under the job's progress window
+	fBusy = true;
 	// a copy, so that the export runs off the window thread while the
 	// pages are being edited (the background PDF is shared, and safe to
 	// read from several threads)
@@ -1476,6 +1541,7 @@ DocumentView::ExportPdf(const char* path)
 		[=](pp::ProgressFunc) {
 			return copy->ExportPdf(file);
 		});
+	_Notify(kMsgDocumentChanged);
 }
 
 
@@ -1484,6 +1550,7 @@ DocumentView::Print()
 {
 	// the pages as they are now; BPrintJob's panels are modal, so it all
 	// runs on its own thread
+	fCanvas->EndTextEdit();
 	std::shared_ptr<std::vector<pp::JournalPage> > pages(
 		new std::vector<pp::JournalPage>(fJournal->Pages()));
 	std::shared_ptr<pp::Document> pdf = fJournal->Pdf();

@@ -35,6 +35,7 @@
 #include <TextControl.h>
 #include <TextView.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "Constants.h"
@@ -1275,6 +1276,37 @@ MainWindow::MessageReceived(BMessage* message)
 				return;
 			}
 			break;
+		case kMsgUndo:
+		case kMsgRedo:
+			// the find and page fields' own; the canvas's text box ends
+			// and undoes in the journal
+			if (BTextView* text = dynamic_cast<BTextView*>(CurrentFocus())) {
+				if (dynamic_cast<BTextControl*>(text->Parent()) != NULL) {
+					BMessage edit(message->what == kMsgUndo ? B_UNDO : B_REDO);
+					text->MessageReceived(&edit);
+					return;
+				}
+			}
+			break;
+
+		// replies for a view that has been closed come to the window
+		// instead (an unknown handler token): free what they carry
+		case kMsgPageRendered:
+		{
+			BBitmap* bitmap = NULL;
+			if (message->FindPointer("bitmap", (void**)&bitmap) == B_OK)
+				delete bitmap;
+			return;
+		}
+		case kMsgSearchDone:
+		{
+			std::vector<pp::SearchHit>* hits = NULL;
+			if (message->FindPointer("hits", (void**)&hits) == B_OK) {
+				delete hits;
+				return;
+			}
+			break;
+		}
 	}
 
 	switch (message->what) {
@@ -1321,17 +1353,19 @@ MainWindow::MessageReceived(BMessage* message)
 			if (document == NULL || document->IsBusy())
 				break;
 			if (document->Journal()->Path().empty())
-				_ShowSavePanel();
+				_ShowSavePanel(document);
 			else
 				document->Save(NULL);
 			_UpdateTitle();
 			break;
 		case kMsgSaveAs:
 			if (document != NULL && !document->IsBusy())
-				_ShowSavePanel();
+				_ShowSavePanel(document);
 			break;
 		case kMsgSavePanelDone:
 		{
+			// the journal the panel was opened for, not the active one
+			document = _PanelDocument(message);
 			entry_ref directory;
 			const char* name;
 			if (document == NULL
@@ -1356,11 +1390,12 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		}
 		case kMsgExportPdf:
-			if (document != NULL)
-				_ShowExportPanel();
+			if (document != NULL && !document->IsBusy())
+				_ShowExportPanel(document);
 			break;
 		case kMsgExportPanelDone:
 		{
+			document = _PanelDocument(message);
 			entry_ref directory;
 			const char* name;
 			if (document == NULL
@@ -1378,7 +1413,7 @@ MainWindow::MessageReceived(BMessage* message)
 					"is the PDF the journal annotates. Choose another name "
 					"for the export."), B_TRANSLATE("OK"), NULL, NULL,
 					B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go(NULL);
-				_ShowExportPanel();
+				_ShowExportPanel(document);
 				break;
 			}
 			document->ExportPdf(path.Path());
@@ -1878,6 +1913,8 @@ MainWindow::_Select(int32 index)
 bool
 MainWindow::_ConfirmClose(DocumentView* view)
 {
+	// a text box being typed in counts as a change
+	view->Canvas()->EndTextEdit();
 	if (!view->Journal()->IsModified())
 		return true;
 	BString text;
@@ -1894,7 +1931,7 @@ MainWindow::_ConfirmClose(DocumentView* view)
 		return true;
 	if (view->Journal()->Path().empty()) {
 		// never saved: Save as first, then close it from the menu
-		_ShowSavePanel();
+		_ShowSavePanel(view);
 		return false;
 	}
 	return view->Save(NULL) == B_OK;
@@ -1941,16 +1978,30 @@ DocumentFolder(DocumentView* document, BPath* _folder)
 }
 
 
-void
-MainWindow::_ShowSavePanel()
+// The panel's journal, if it is still open and free to save or export
+DocumentView*
+MainWindow::_PanelDocument(BMessage* message) const
 {
-	DocumentView* document = _Active();
-	if (document == NULL)
-		return;
+	DocumentView* document = NULL;
+	message->FindPointer("document", (void**)&document);
+	if (std::find(fDocuments.begin(), fDocuments.end(), document)
+			== fDocuments.end() || document->IsBusy())
+		return NULL;
+	return document;
+}
+
+
+void
+MainWindow::_ShowSavePanel(DocumentView* document)
+{
 	if (fSavePanel == NULL) {
 		fSavePanel = new BFilePanel(B_SAVE_PANEL, new BMessenger(this), NULL,
-			0, false, new BMessage(kMsgSavePanelDone));
+			0, false);
 	}
+	// the panel isn't modal: its reply names the journal it is for
+	BMessage message(kMsgSavePanelDone);
+	message.AddPointer("document", document);
+	fSavePanel->SetMessage(&message);
 	BPath folder;
 	if (DocumentFolder(document, &folder))
 		fSavePanel->SetPanelDirectory(folder.Path());
@@ -1963,15 +2014,15 @@ MainWindow::_ShowSavePanel()
 
 
 void
-MainWindow::_ShowExportPanel()
+MainWindow::_ShowExportPanel(DocumentView* document)
 {
-	DocumentView* document = _Active();
-	if (document == NULL)
-		return;
 	if (fExportPanel == NULL) {
 		fExportPanel = new BFilePanel(B_SAVE_PANEL, new BMessenger(this),
-			NULL, 0, false, new BMessage(kMsgExportPanelDone));
+			NULL, 0, false);
 	}
+	BMessage message(kMsgExportPanelDone);
+	message.AddPointer("document", document);
+	fExportPanel->SetMessage(&message);
 	BPath folder;
 	if (DocumentFolder(document, &folder))
 		fExportPanel->SetPanelDirectory(folder.Path());
