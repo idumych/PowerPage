@@ -33,7 +33,7 @@ done
 # 1. Build. Strip at link time: xres appends the resources after the ELF
 #    data, so stripping afterwards would cut them off.
 make clean >/dev/null
-make CXXFLAGS="${CXXFLAGS:--O2 -g -fstack-protector-strong -D_FORTIFY_SOURCE=2}" \
+make CXXFLAGS="${CXXFLAGS:--fstack-protector-strong -D_FORTIFY_SOURCE=2}" \
 	LDFLAGS="${LDFLAGS:-} -s -Wl,--as-needed -Wl,-z,relro -Wl,-z,now"
 [ -s "$RSRC" ] || { echo "build-deb: $RSRC missing; the Makefile must compile the .rdef there" >&2; exit 1; }
 

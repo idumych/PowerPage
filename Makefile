@@ -13,7 +13,8 @@
 # Contract the packaging scripts rely on:
 #   - `make` leaves the binary at ./$(NAME) and the compiled resources at
 #     obj/$(NAME).rsrc (V\OS, Haiku) or obj/$(NAME).rsrc.o (Cosmoe);
-#   - CXXFLAGS/LDFLAGS from the command line ADD to ours (override +=);
+#   - CXXFLAGS/LDFLAGS from the command line ADD to ours (override), after
+#     OPT (default -O2 -g);
 #   - COSMOE_ROOT selects the Cosmoe install;
 #   - HAIKU_CROSS=1 (with tools/haiku-arm64's env.sh sourced) cross-compiles for
 #     Haiku arm64.
@@ -23,8 +24,10 @@ NAME     := PowerPage
 # data/PowerPage.rdef + data/toolbar-icons.rdef, joined (rc has no #include)
 RDEF     := obj/PowerPage.rdef
 CXX      ?= g++
-CXXFLAGS ?= -O2 -g
-override CXXFLAGS += -std=c++17 -Wall -Wno-multichar
+# optimisation and debug info: OPT=-O0 changes them; CXXFLAGS (a packager's
+# hardening flags) adds to them
+OPT      ?= -O2 -g
+override CXXFLAGS := $(OPT) $(CXXFLAGS) -std=c++17 -Wall -Wno-multichar
 UNAME    := $(shell uname -s)
 VOS_HEADERS ?= /system/develop/headers
 COSMOE_ROOT ?= /usr

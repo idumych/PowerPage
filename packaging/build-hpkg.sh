@@ -21,6 +21,14 @@ for tool in rc xres mimeset package getarch; do
 		echo "build-hpkg: '$tool' not found (pkgman install haiku_devel)" >&2; exit 1; }
 done
 
+# PowerPage: without them make builds without OCR, or links the system's
+# shared Leptonica, which the package doesn't require
+if [ -z "${OCR_PREFIX:-}" ] || [ -z "${OCR_WORK:-}" ]; then
+	echo "build-hpkg: set OCR_PREFIX and OCR_WORK to tools/build-ocr-static.sh's" \
+		"prefix and folder (see its header)" >&2
+	exit 1
+fi
+
 # 1. Build. Strip at link time: xres appends the resources after the ELF
 #    data, so stripping afterwards would cut them off.
 make clean >/dev/null
