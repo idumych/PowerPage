@@ -59,6 +59,37 @@ TEST(PageRangeFormat)
 }
 
 
+static std::string
+Select(PageChoice choice, const std::string& range, PageSubset subset,
+	int current = 2, int count = 9)
+{
+	std::vector<int> pages;
+	Status status = SelectPages(choice, current, range, subset, count, &pages);
+	if (!status.Ok())
+		return "error";
+	return FormatPageRange(pages) + " (" + std::to_string(pages.size()) + ")";
+}
+
+
+TEST(SelectPages)
+{
+	CHECK_EQ(Select(kPagesAll, "5", kSubsetAll), std::string("1-9 (9)"));
+	CHECK_EQ(Select(kPagesAll, "", kSubsetOdd),
+		std::string("1, 3, 5, 7, 9 (5)"));
+	CHECK_EQ(Select(kPagesAll, "", kSubsetEven), std::string("2, 4, 6, 8 (4)"));
+	CHECK_EQ(Select(kPagesCurrent, "", kSubsetAll), std::string("3 (1)"));
+	CHECK_EQ(Select(kPagesCurrent, "", kSubsetOdd), std::string("3 (1)"));
+	CHECK_EQ(Select(kPagesCurrent, "", kSubsetEven), std::string(" (0)"));
+	CHECK_EQ(Select(kPagesCustom, "2-5, 9", kSubsetAll),
+		std::string("2-5, 9 (5)"));
+	CHECK_EQ(Select(kPagesCustom, "2-5, 9", kSubsetEven),
+		std::string("2, 4 (2)"));
+	CHECK_EQ(Select(kPagesCustom, "  ", kSubsetAll), std::string(" (0)"));
+	CHECK_EQ(Select(kPagesCustom, "3-12", kSubsetAll), std::string("error"));
+	CHECK_EQ(Select(kPagesCurrent, "", kSubsetAll, 0, 0), std::string(" (0)"));
+}
+
+
 TEST(StatusMessages)
 {
 	CHECK(Status().Ok());

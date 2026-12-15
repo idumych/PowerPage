@@ -127,4 +127,28 @@ FormatPageRange(std::vector<int> pages)
 }
 
 
+Status
+SelectPages(PageChoice choice, int currentPage, const std::string& range,
+	PageSubset subset, int pageCount, std::vector<int>* _pages)
+{
+	_pages->clear();
+	std::vector<int> pages;
+	if (choice == kPagesCurrent) {
+		if (currentPage >= 0 && currentPage < pageCount)
+			pages.push_back(currentPage);
+	} else if (choice == kPagesAll || !Trim(range).empty()) {
+		Status status = ParsePageRange(choice == kPagesAll ? "" : range,
+			pageCount, &pages);
+		if (!status.Ok())
+			return status;
+	}
+	for (int page : pages) {
+		// index 0 is page 1, an odd one
+		if (subset == kSubsetAll || (subset == kSubsetOdd) == (page % 2 == 0))
+			_pages->push_back(page);
+	}
+	return Status();
+}
+
+
 }	// namespace pp

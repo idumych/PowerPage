@@ -51,10 +51,18 @@ public:
 			BString				Font;
 			float				FontSize;
 
+	// The OCR dialog's last choices (pp::OcrOptions)
 			BString				OcrLanguages;	// "eng+deu"
-			int32				OcrDpi;
-			bool				OcrStraightenFirst;
+			int32				OcrDpi;			// 0 = automatic
 			bool				OcrSkipPagesWithText;
+			bool				OcrDetectSkew;
+			bool				OcrDetectRotation;
+			bool				OcrIgnoreExistingText;
+			bool				OcrIgnoreComments;
+			bool				OcrIgnoreFormFields;
+			int32				OcrOutput;		// pp::OcrOutput
+			bool				OcrFixPage;
+			bool				OcrNewDocument;
 			BString				LastFolder;
 
 private:

@@ -173,7 +173,8 @@ DocumentView::DocumentView(std::unique_ptr<pp::Journal> journal,
 	fQueryCase(false),
 	fCurrentHit(-1),
 	fPendingBackwards(false),
-	fLostText(new std::vector<int>)
+	fLostText(new std::vector<int>),
+	fOcrCopy(new std::shared_ptr<pp::Document>)
 {
 	fCanvas = new JournalView(fJournal.get(), fRenderer);
 	BScrollView* canvasScroll = new BScrollView("canvas scroll", fCanvas, 0,
@@ -792,10 +793,17 @@ DocumentView::MessageReceived(BMessage* message)
 		}
 		case kMsgRunOcr:
 		{
-			std::vector<int> pages;
+			// journal pages (odd/even already applied) -> the PDF's pages;
+			// paper pages have nothing to recognise
+			std::vector<int> journalPages;
 			for (int32 i = 0; message->HasInt32("pages", i); i++)
-				pages.push_back(message->GetInt32("pages", i, 0));
-			pages = PdfPages(pages);
+				journalPages.push_back(message->GetInt32("pages", i, 0));
+			int leftOut = 0;
+			for (int page : journalPages) {
+				if (PdfPages({page}).empty())
+					leftOut++;
+			}
+			std::vector<int> pages = PdfPages(journalPages);
 			if (pages.empty()) {
 				_Report(B_TRANSLATE("Only pages of the background PDF can be "
 					"recognised."));
@@ -806,17 +814,44 @@ DocumentView::MessageReceived(BMessage* message)
 			for (int32 i = 0; message->HasString("language", i); i++)
 				options.languages.push_back(message->GetString("language", i,
 					"eng"));
-			options.dpi = message->GetInt32("dpi", 300);
-			options.detectSkew = options.detectRotation
-				= message->GetBool("straighten", true);
-			options.skipPagesWithText = message->GetBool("skip text", true);
+			options.dpi = message->GetInt32("dpi", 0);
+			options.skipPagesWithText = message->GetBool("skip text", false);
+			options.detectSkew = message->GetBool("detect skew", true);
+			options.detectRotation = message->GetBool("detect rotation",
+				true);
+			options.fixPage = message->GetBool("fix page", true);
+			options.ignoreExistingText = message->GetBool("ignore text",
+				true);
+			options.ignoreComments = message->GetBool("ignore comments",
+				true);
+			options.ignoreFormFields = message->GetBool("ignore form fields",
+				true);
 			options.output = (pp::OcrOutput)message->GetInt32("output",
 				pp::kOcrSearchableImage);
+			bool newDocument = message->GetBool("new document", false);
 			std::shared_ptr<pp::Document> pdf = fJournal->Pdf();
+			std::shared_ptr<std::shared_ptr<pp::Document> > copy = fOcrCopy;
 			_RunJob(B_TRANSLATE("Recognising text"), kMsgRunOcr,
 				[=](pp::ProgressFunc progress) {
+					// a new document: a copy of the pages, recognised there
+					// and opened in a new tab by _JobDone()
+					// shortcut: only the PDF pages are copied, not what was
+					// drawn or written on them in the journal
+					pp::Document* target = pdf.get();
+					std::vector<int> targetPages = pages;
+					if (newDocument) {
+						std::unique_ptr<pp::Document> document;
+						pp::Status status = pp::Document::CreateFromPages(
+							*pdf, pages, &document);
+						if (!status.Ok())
+							return status;
+						copy->reset(document.release());
+						target = copy->get();
+						for (size_t i = 0; i < pages.size(); i++)
+							targetPages[i] = i;
+					}
 					std::vector<pp::OcrPageResult> results;
-					pp::Status status = pp::OcrDocument(*pdf, pages,
+					pp::Status status = pp::OcrDocument(*target, targetPages,
 						options, progress, &results);
 					int done = 0;
 					int skipped = 0;
@@ -831,6 +866,12 @@ DocumentView::MessageReceived(BMessage* message)
 					BString text;
 					text.SetToFormat(B_TRANSLATE("Text recognised on %d pages "
 						"(%d words); %d skipped."), done, words, skipped);
+					if (leftOut > 0) {
+						BString paper;
+						paper.SetToFormat(B_TRANSLATE("%d pages without a PDF "
+							"background left out."), leftOut);
+						text << " " << paper;
+					}
 					if (status.Ok())
 						return pp::Status(pp::kStatusOk, text.String());
 					return status;
@@ -1048,6 +1089,34 @@ DocumentView::_JobDone(BMessage* message)
 			BMessage* again = new BMessage(kMsgOcrAgain);
 			again->AddString("range", range.c_str());
 			alert->Go(new BInvoker(again, this));
+		}
+	}
+	std::shared_ptr<pp::Document> copy = *fOcrCopy;
+	fOcrCopy->reset();
+	if (kind == kMsgRunOcr && copy != NULL) {
+		// "Create a new document": open the recognised copy in a new tab
+		if (code == pp::kStatusCancelled) {
+			_Report(B_TRANSLATE("Cancelled; the journal is unchanged."));
+			return;
+		}
+		std::unique_ptr<pp::Journal> journal;
+		pp::Status status = code == pp::kStatusOk
+			? pp::Journal::FromPdf(copy, &journal)
+			: pp::Status((pp::StatusCode)code, text.String());
+		if (status.Ok() && Window() != NULL) {
+			BString title;
+			title.SetToFormat(B_TRANSLATE("%s (recognised)"),
+				BaseName().String());
+			BMessage open(kMsgOpenJournal);
+			open.AddPointer("journal", journal.release());
+			open.AddString("title", title);
+			open.AddString("text", text);
+			Window()->PostMessage(&open);
+			return;
+		}
+		if (code == pp::kStatusOk) {
+			code = status.Code();
+			text = status.Message().c_str();
 		}
 	}
 	if (code == pp::kStatusOk) {

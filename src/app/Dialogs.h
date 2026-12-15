@@ -16,12 +16,12 @@ class BBox;
 class BButton;
 class BCheckBox;
 class BColorControl;
-class BListView;
 class BMenuField;
 class BRadioButton;
 class BSlider;
 class BStringView;
 class BTextControl;
+class SegmentedControl;
 
 
 // "Page range" box shared by the dialogs: all pages, the current page, or
@@ -76,24 +76,50 @@ private:
 };
 
 
-// Journal > Recognise text (OCR)…
+// Journal > Recognise text (OCR)… (the layout of PDF-XChange's "OCR pages
+// (enhanced)"). Sends kMsgRunOcr: "pages" (journal pages, 0-based, the
+// subset applied), "language" (codes), "dpi" (0 = automatic), "skip text",
+// "detect skew", "detect rotation", "fix page", "ignore text",
+// "ignore comments", "ignore form fields" (bool), "output"
+// (pp::OcrOutput), "new document" (bool).
 class OcrDialog : public BWindow {
 public:
 	// range: pages to start with, e.g. "2, 5" (NULL: all pages)
 								OcrDialog(BWindow* parent, int32 currentPage,
 									int32 pageCount, BMessenger target,
 									const char* range = NULL);
-	virtual						~OcrDialog();
 
 	virtual	void				MessageReceived(BMessage* message);
 
 private:
+			status_t			_SelectedPages(std::vector<int>* _pages);
+			void				_UpdatePages();
+			void				_UpdateLanguages();
+			void				_Run();
+
 			BMessenger			fTarget;
-			PageRangeBox*		fRange;
-			BListView*			fLanguages;
-			BMenuField*			fQuality;
-			BCheckBox*			fStraighten;
+			int32				fCurrentPage;
+			int32				fPageCount;
+			bool				fUsable;		// OCR and a language installed
+
+			BBox*				fRangeBox;
+			SegmentedControl*	fPages;
+			BTextControl*		fRange;
+			SegmentedControl*	fSubset;
 			BCheckBox*			fSkipText;
+
+			BMenuField*			fLanguages;
+			BMenuField*			fAccuracy;
+			BCheckBox*			fDetectSkew;
+			BCheckBox*			fDetectRotation;
+			BCheckBox*			fIgnoreText;
+			BCheckBox*			fIgnoreComments;
+			BCheckBox*			fIgnoreFormFields;
+
+			BMenuField*			fOutput;
+			BCheckBox*			fFixPage;
+			BCheckBox*			fNewDocument;
+
 			BButton*			fRecognise;
 			std::vector<std::string> fCodes;
 };
