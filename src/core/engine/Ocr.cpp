@@ -158,6 +158,10 @@ Status
 InitTesseract(const std::string& dir, const std::string& languages,
 	TessPtr* _api)
 {
+	// Leptonica's too: Tesseract's start and its layout analysis ask it for
+	// debug fonts and PNGs, which a build without TIFF and PNG (Renku's)
+	// reports as errors.
+	setMsgSeverity(L_SEVERITY_NONE);
 	TessPtr api(new tesseract::TessBaseAPI);
 	if (api->Init(dir.c_str(), languages.c_str(),
 			tesseract::OEM_LSTM_ONLY) != 0) {

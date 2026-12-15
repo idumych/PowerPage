@@ -52,7 +52,12 @@ therefore distributed under the **AGPL-3.0** (see [Licence](#licence)).
 - Rotate pages, straighten crooked scans automatically or by hand, and turn
   upside-down pages the right way up.
 - Recognise text (OCR, Tesseract) so scanned pages can be searched and their
-  text selected and copied; find text in the PDF.
+  text selected and copied; find text in the PDF. The OCR dialog picks pages
+  (all, current, a list, odd or even), detects skew and rotation with or
+  without fixing the page, can leave out existing text, comments and form
+  fields, and writes either invisible text over the scan, real visible text
+  in place of the scanned words, or a clean new page of text and pictures,
+  optionally into a new document.
 - Images become pages (scans) or pictures on a page.
 
 **Files and window**
@@ -91,6 +96,7 @@ but not yet tried by hand.
 | Paper backgrounds | ruled with margin works on Renku; the other styles are host-tested against measurements of Xournal++'s exports |
 | Layers, page operations (new, duplicate, move, delete) | written; not yet tried on any platform |
 | Rotation, straightening and OCR on a journal | work on Renku: Auto straighten levelled 2 of 4 scanned pages, OCR recognised 4 pages (374 words), Find found a word in the recognised text, Rotate page turned the ink with the page |
+| Enhanced OCR dialog: page range with odd/even, automatic resolution, detect skew and rotation with or without fixing the page, ignore existing text, comments and form fields; output as searchable image, editable text and images, or fine page content; into a new document | works on Renku: each output type on a crooked scan, the crooked page left crooked and still searchable, even pages recognised into a new tab; 17 new host tests. Visible text is Helvetica sized from the word boxes, so some lines come out condensed and bold becomes regular |
 | Window: menus, toolbars, tabs, sidebar, status bar | works on Renku |
 | Built for V\OS (.deb) and Linux (AppImage) in CI | set up; CI not green yet, packages not yet tested |
 

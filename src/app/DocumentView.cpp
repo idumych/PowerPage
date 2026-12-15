@@ -864,12 +864,18 @@ DocumentView::MessageReceived(BMessage* message)
 						words += result.words;
 					}
 					BString text;
-					text.SetToFormat(B_TRANSLATE("Text recognised on %d pages "
-						"(%d words); %d skipped."), done, words, skipped);
+					text.SetToFormat(done == 1
+						? B_TRANSLATE("Text recognised on %d page (%d words); "
+							"%d skipped.")
+						: B_TRANSLATE("Text recognised on %d pages (%d words); "
+							"%d skipped."), done, words, skipped);
 					if (leftOut > 0) {
 						BString paper;
-						paper.SetToFormat(B_TRANSLATE("%d pages without a PDF "
-							"background left out."), leftOut);
+						paper.SetToFormat(leftOut == 1
+							? B_TRANSLATE("%d page without a PDF background "
+								"left out.")
+							: B_TRANSLATE("%d pages without a PDF background "
+								"left out."), leftOut);
 						text << " " << paper;
 					}
 					if (status.Ok())
