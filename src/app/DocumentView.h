@@ -138,6 +138,7 @@ private:
 			int32				fStraightenPage;
 
 			bool				fBusy;
+			uint64				fJobRevision;	// the PDF's, at the job's start
 			bool				fSearching;
 			int32				fSearchGeneration;
 			BString				fQuery;

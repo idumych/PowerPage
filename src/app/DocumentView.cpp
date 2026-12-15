@@ -168,6 +168,7 @@ DocumentView::DocumentView(std::unique_ptr<pp::Journal> journal,
 	fTitle(title),
 	fStraightenPage(-1),
 	fBusy(false),
+	fJobRevision(0),
 	fSearching(false),
 	fSearchGeneration(0),
 	fQueryCase(false),
@@ -1007,6 +1008,7 @@ DocumentView::_RunJob(const char* title, uint32 kind,
 	if (fBusy)
 		return;
 	fBusy = true;
+	fJobRevision = fJournal->Pdf() != NULL ? fJournal->Pdf()->Revision() : 0;
 	_EndStraighten(false);
 	BMessage done(kMsgJobDone);
 	if (extra != NULL)
@@ -1065,8 +1067,10 @@ DocumentView::_JobDone(BMessage* message)
 				}
 			}, index);
 		}
-	} else if (kind != kMsgRunOcr || *fOcrCopy == NULL) {
-		// (recognising into a new document leaves this one's PDF alone)
+	} else if (fJournal->Pdf() != NULL
+		&& fJournal->Pdf()->Revision() != fJobRevision) {
+		// a job that changed nothing (skipped, cancelled early, failed,
+		// recognised into a new document) leaves the journal as it was
 		_PdfChanged();
 	}
 
