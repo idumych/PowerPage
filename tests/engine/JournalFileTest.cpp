@@ -434,6 +434,19 @@ TEST(JournalRoundTrip)
 }
 
 
+TEST(JournalSaveKeepsPermissions)
+{
+	(void)system("mkdir -p obj/host-work");
+	Journal journal;
+	std::string path = kWork + "private.xopp";
+	CHECK(journal.Save(path).Ok());
+	chmod(path.c_str(), 0600);
+	CHECK(journal.Save(path).Ok());
+	struct stat st;
+	CHECK(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+}
+
+
 TEST(JournalSaveKeepsPdfChanges)
 {
 	std::string pdfPath = fixtures::Copy("text.pdf", "changed-bg.pdf");

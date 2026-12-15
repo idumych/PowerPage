@@ -533,8 +533,7 @@ Journal::ExportPdf(const std::string& path, const std::vector<int>& pages)
 		remove(temporary.c_str());
 		return StatusFromException(error, kStatusIOError);
 	}
-	if (rename(temporary.c_str(), path.c_str()) != 0) {
-		remove(temporary.c_str());
+	if (!ReplaceFile(temporary, path)) {
 		return Status(kStatusIOError, "\"" + path + "\" could not be "
 			"written.");
 	}

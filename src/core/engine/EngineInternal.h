@@ -342,6 +342,10 @@ FileExists(const std::string& path)
 	return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
 }
 
+// Renames a freshly written temporary file over path, synced first and with
+// the old file's permissions; removes the temporary if that fails.
+bool ReplaceFile(const std::string& temporary, const std::string& path);
+
 
 inline RectF
 ToRectF(fz_rect r)

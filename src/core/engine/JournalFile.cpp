@@ -25,7 +25,6 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <sys/stat.h>
 #include <unistd.h>
 
 
@@ -65,22 +64,18 @@ Status
 WriteFileSafely(const std::string& path, const std::string& data)
 {
 	std::string temporary = path + ".powerpage-tmp";
+	bool ok;
 	{
 		std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
 		out.write(data.data(), data.size());
 		out.flush();
-		if (!out) {
-			out.close();
-			remove(temporary.c_str());
-			return Status(kStatusIOError, "\"" + path + "\" could not be "
-				"written.");
-		}
+		ok = (bool)out;
 	}
-	if (rename(temporary.c_str(), path.c_str()) != 0) {
+	if (!ok)
 		remove(temporary.c_str());
+	if (!ok || !ReplaceFile(temporary, path))
 		return Status(kStatusIOError, "\"" + path + "\" could not be "
 			"written.");
-	}
 	return Status();
 }
 

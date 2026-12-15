@@ -11,7 +11,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 
 namespace pp {
@@ -190,6 +191,26 @@ PageGlyphs(fz_stext_page* text)
 
 
 }	// namespace
+
+
+bool
+ReplaceFile(const std::string& temporary, const std::string& path)
+{
+	// Synced, so that a crash soon after can't leave an empty file in place
+	// of the old one.
+	int fd = open(temporary.c_str(), O_WRONLY);
+	bool ok = fd >= 0 && fsync(fd) == 0;
+	if (fd >= 0)
+		close(fd);
+	struct stat st;
+	if (ok && stat(path.c_str(), &st) == 0)
+		chmod(temporary.c_str(), st.st_mode & 07777);
+	if (!ok || rename(temporary.c_str(), path.c_str()) != 0) {
+		remove(temporary.c_str());
+		return false;
+	}
+	return true;
+}
 
 
 // #pragma mark - Document::Impl
@@ -480,8 +501,7 @@ Document::SaveAs(const std::string& path)
 			remove(target.c_str());
 			throw;
 		}
-		if (rename(target.c_str(), path.c_str()) != 0) {
-			remove(target.c_str());
+		if (!ReplaceFile(target, path)) {
 			return Status(kStatusIOError, "\"" + path + "\" could not be "
 				"written.");
 		}
