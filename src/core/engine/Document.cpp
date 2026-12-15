@@ -22,14 +22,6 @@ namespace {
 
 
 bool
-FileExists(const std::string& path)
-{
-	struct stat st;
-	return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-
-bool
 CopyFile(const std::string& from, const std::string& to)
 {
 	std::ifstream in(from, std::ios::binary);

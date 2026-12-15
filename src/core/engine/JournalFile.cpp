@@ -17,7 +17,9 @@
 #include "EngineInternal.h"
 #include "Journal.h"
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -43,15 +45,6 @@ typedef MuRef<fz_xml_doc, fz_drop_xml> XmlRef;
 
 
 // #pragma mark - Files
-
-
-bool
-FileExists(const std::string& path)
-{
-	struct stat st;
-	return !path.empty() && stat(path.c_str(), &st) == 0
-		&& S_ISREG(st.st_mode);
-}
 
 
 bool
@@ -144,15 +137,17 @@ Crc32(const std::string& data)
 }
 
 
-// The data of a gzip file (RFC 1952), or the data itself if it isn't one:
+// A gzip file's (RFC 1952) data in place of it, unless it isn't one:
 // Xournal++ reads plain XML too.
-std::string
-Gunzip(fz_context* ctx, const std::string& data)
+void
+Gunzip(fz_context* ctx, std::string& data)
 {
+	// Far more than any journal; a small file can inflate to any size.
+	const size_t kMaxSize = (size_t)512 << 20;
 	const unsigned char* bytes = (const unsigned char*)data.data();
 	if (data.size() < 18 || bytes[0] != 0x1f || bytes[1] != 0x8b
 		|| bytes[2] != 8)
-		return data;
+		return;
 	int flags = bytes[3];
 	size_t at = 10;
 	if (flags & 4)		// FEXTRA
@@ -168,18 +163,25 @@ Gunzip(fz_context* ctx, const std::string& data)
 
 	StreamRef memory;
 	StreamRef inflate;
-	BufferRef result;
 	const unsigned char* start = bytes + at;
 	size_t size = data.size() - at;
 	Mu(ctx, [&] { *memory.Out() = fz_open_memory(ctx, start, size); });
 	// Raw deflate data (negative window bits: no zlib header).
 	Mu(ctx, [&] { *inflate.Out() = fz_open_flated(ctx, memory.Get(), -15); });
-	Mu(ctx, [&] {
-		*result.Out() = fz_read_all(ctx, inflate.Get(), size * 4);
-	});
-	unsigned char* out = nullptr;
-	size_t length = fz_buffer_storage(ctx, result.Get(), &out);
-	return std::string((const char*)out, length);
+	std::string xml;
+	unsigned char chunk[65536];
+	for (;;) {
+		size_t length = 0;
+		Mu(ctx, [&] {
+			length = fz_read(ctx, inflate.Get(), chunk, sizeof(chunk));
+		});
+		if (length == 0)
+			break;
+		if (xml.size() + length > kMaxSize)
+			throw MuError(FZ_ERROR_GENERIC, "too large");
+		xml.append((const char*)chunk, length);
+	}
+	data.swap(xml);
 }
 
 
@@ -336,7 +338,8 @@ ParseNumbers(const char* text)
 			break;
 		float value = 0;
 		auto result = std::from_chars(text, end, value);
-		if (result.ec != std::errc())
+		// "nan" and "inf" parse, but no coordinate or size is either.
+		if (result.ec != std::errc() || !std::isfinite(value))
 			break;
 		numbers.push_back(value);
 		text = result.ptr;
@@ -350,6 +353,16 @@ ParseNumber(const char* text, float fallback)
 {
 	std::vector<float> numbers = ParseNumbers(text);
 	return numbers.empty() ? fallback : numbers[0];
+}
+
+
+// A number as an int within min..max: casting a float out of int's range
+// is undefined.
+int
+ParseInt(const char* text, int fallback, int min, int max)
+{
+	float value = ParseNumber(text, (float)fallback);
+	return (int)std::max((float)min, std::min(value, (float)max));
 }
 
 
@@ -489,9 +502,9 @@ ReadStroke(fz_xml* node, Stroke* _stroke)
 			stroke.widths.assign(widths.begin() + 1, widths.end());
 	}
 
-	int fill = (int)ParseNumber(Attribute(node, "fill"), -1);
+	int fill = ParseInt(Attribute(node, "fill"), -1, -1, 255);
 	if (fill > 0)
-		stroke.fillAlpha = (uint8_t)std::min(fill, 255);
+		stroke.fillAlpha = (uint8_t)fill;
 	std::string cap = AttributeString(node, "capStyle");
 	if (cap == "butt")
 		stroke.cap = kCapButt;
@@ -531,8 +544,11 @@ ReadPage(fz_context* ctx, fz_xml* node, const std::string& journalPath,
 	page.layers.clear();
 	page.size.width = ParseNumber(Attribute(node, "width"), 0);
 	page.size.height = ParseNumber(Attribute(node, "height"), 0);
-	if (!(page.size.width > 0) || !(page.size.height > 0))
-		return Status(kStatusFormatError, "A page has no size.");
+	// 200 inches, PDF's own limit; paper ruling a vast page never ends.
+	if (!(page.size.width > 0) || !(page.size.height > 0)
+		|| page.size.width > 14400 || page.size.height > 14400)
+		return Status(kStatusFormatError, "A page has no size or is too "
+			"large.");
 
 	for (fz_xml* child = fz_xml_down(node); child != nullptr;
 			child = fz_xml_next(child)) {
@@ -541,8 +557,8 @@ ReadPage(fz_context* ctx, fz_xml* node, const std::string& journalPath,
 			std::string type = AttributeString(child, "type");
 			if (type == "pdf") {
 				background.kind = kBackgroundPdf;
-				background.pdfPage = (int)ParseNumber(
-					Attribute(child, "pageno"), 1) - 1;
+				background.pdfPage = ParseInt(Attribute(child, "pageno"), 1,
+					0, 1 << 24) - 1;
 				std::string filename = AttributeString(child, "filename");
 				if (!filename.empty() && _pdf->filename.empty()) {
 					_pdf->filename = filename;
@@ -553,7 +569,7 @@ ReadPage(fz_context* ctx, fz_xml* node, const std::string& journalPath,
 				std::string filename = AttributeString(child, "filename");
 				std::string data;
 				if (domain == "clone") {
-					int index = (int)ParseNumber(filename.c_str(), -1);
+					int index = ParseInt(filename.c_str(), -1, -1, 1 << 24);
 					if (index >= 0 && index < (int)earlier.size())
 						data = earlier[index].background.png;
 				} else {
@@ -561,7 +577,8 @@ ReadPage(fz_context* ctx, fz_xml* node, const std::string& journalPath,
 						? journalPath + "." + filename
 						: filename[0] == '/' ? filename
 						: Directory(journalPath) + "/" + filename;
-					ReadFile(path, &data);
+					if (FileExists(path))
+						ReadFile(path, &data);
 				}
 				// shortcut: a missing or unreadable image leaves plain
 				// paper (and is dropped on save); ask for it like the PDF
@@ -678,11 +695,12 @@ Journal::Load(const std::string& path, std::unique_ptr<Journal>* _journal,
 	PdfReference pdfReference;
 	try {
 		fz_context* ctx = ThreadContext();
-		std::string xml = Gunzip(ctx, data);
+		Gunzip(ctx, data);
 		BufferRef buffer;
 		XmlRef document;
-		const unsigned char* bytes = (const unsigned char*)xml.data();
-		size_t size = xml.size();
+		const unsigned char* bytes = (const unsigned char*)data.data();
+		size_t size = data.size();
+		// Copied: the parser needs a buffer it can grow.
 		Mu(ctx, [&] {
 			*buffer.Out() = fz_new_buffer_from_copied_data(ctx, bytes, size);
 		});

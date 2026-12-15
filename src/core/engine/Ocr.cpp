@@ -46,14 +46,6 @@ IsDirectory(const std::string& path)
 }
 
 
-bool
-IsFile(const std::string& path)
-{
-	struct stat st;
-	return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-
 std::vector<std::string>
 TrainedDataIn(const std::string& dir)
 {
@@ -623,7 +615,7 @@ FindTessdata(const std::string& requested,
 		return Status(kStatusOcrUnavailable);
 	for (const std::string& code : languages) {
 		if (code.empty() || code.find('/') != std::string::npos
-			|| !IsFile(dir + "/" + code + ".traineddata")) {
+			|| !FileExists(dir + "/" + code + ".traineddata")) {
 			return Status(code == "osd" ? kStatusOcrUnavailable
 					: kStatusLanguageMissing,
 				code == "osd"

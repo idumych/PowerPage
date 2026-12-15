@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-// A placeholder engine, so the app builds and runs before the real one
-// (MuPDF + Tesseract, src/core/engine) exists. It does not parse PDFs: it
+// A placeholder engine, so the app builds and runs without MuPDF and
+// Tesseract (the real engine is src/core/engine). It does not parse PDFs: it
 // counts "/Type /Page" objects to guess the page count, makes every page
 // A4, and renders grey "text lines" instead of the content. OCR is
 // unavailable unless POWERPAGE_STUB_OCR=1 is set, which simulates it
 // (slowly, with made-up words) so the progress and cancel UI can be tried.
-// Build with ENGINE=stub (the default until the real engine lands).
+// Build with ENGINE=stub.
 
 #include "Engine.h"
 #include "Journal.h"

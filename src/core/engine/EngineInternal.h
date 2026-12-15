@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
 
 extern "C" {
 #include <mupdf/fitz.h>
@@ -332,6 +333,16 @@ pdf_obj* AddContentStream(fz_context* ctx, pdf_document* pdf, pdf_obj* page,
 
 
 // #pragma mark - Small helpers
+
+
+// A regular file: not a folder, a device or a FIFO, which would be read
+// forever.
+inline bool
+FileExists(const std::string& path)
+{
+	struct stat st;
+	return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
 
 
 inline RectF

@@ -345,6 +345,35 @@ TEST(JournalLoadErrors)
 }
 
 
+TEST(JournalLoadHostileValues)
+{
+	(void)system("mkdir -p obj/host-work");
+	std::unique_ptr<Journal> journal;
+	// A page this tall would stall its paper ruling for ever.
+	std::ofstream(kWork + "huge.xopp") << "<xournal><page width=\"100\" "
+		"height=\"1e9\"><layer/></page></xournal>";
+	CHECK_EQ(Journal::Load(kWork + "huge.xopp", &journal).Code(),
+		kStatusFormatError);
+
+	// Not a number ends the coordinates; a device is no image to read.
+	std::ofstream(kWork + "nan.xopp") << "<xournal><page width=\"100\" "
+		"height=\"50\"><background type=\"pixmap\" domain=\"absolute\" "
+		"filename=\"/dev/zero\"/><layer><stroke tool=\"pen\" color=\"red\" "
+		"width=\"inf\" fill=\"1e30\">1 2 nan 4 5 6</stroke></layer></page>"
+		"</xournal>";
+	CHECK(Journal::Load(kWork + "nan.xopp", &journal).Ok());
+	if (!journal)
+		return;
+	CHECK_EQ(journal->Pages()[0].background.kind, kBackgroundPaper);
+	const Stroke& stroke = std::get<Stroke>(ElementAt(*journal, 0, 0, 0));
+	CHECK_EQ(stroke.points.size(), (size_t)2);
+	for (const auto& point : stroke.points)
+		CHECK(std::isfinite(point.x) && std::isfinite(point.y));
+	CHECK(std::isfinite(stroke.width));
+	CHECK_EQ(stroke.fillAlpha, 255);
+}
+
+
 // #pragma mark - Writing
 
 
