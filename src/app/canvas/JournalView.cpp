@@ -2244,7 +2244,7 @@ JournalView::_AfterUndoRedo(const std::vector<int>& pages, size_t pageCount)
 	fSelection.clear();
 	fSelectionPage = -1;
 	fTextSelection.clear();
-	fJournal->SetModified(true);
+	// (UndoStack marks the journal modified, or not back at its saved state)
 	bool structural = fJournal->Pages().size() != pageCount;
 	if (structural) {
 		for (auto& entry : fCache)
