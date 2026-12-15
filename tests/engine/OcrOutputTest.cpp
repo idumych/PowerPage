@@ -391,6 +391,8 @@ TEST(OcrOutputEditableText)
 		if (i != 4)
 			AddLine(content, lines[i], i == 5 ? "." : nullptr);
 	}
+	for (OcrWord& word : content.words)
+		word.bold = word.line == 1;		// the title, in Helvetica-Bold
 	Bitmap before = Render(*document);
 	CHECK(Write(*document, content, kOcrEditableText).Ok());
 	Bitmap after = Render(*document);
@@ -425,7 +427,7 @@ TEST(OcrOutputEditableText)
 	CHECK_EQ(sizeAfter.width, size.width);
 	CHECK_EQ(sizeAfter.height, size.height);
 	CHECK_EQ(document->PageRotation(0), rotation);
-	CHECK_EQ(OcrFonts(*document, 0).size(), 1u);
+	CHECK_EQ(OcrFonts(*document, 0).size(), 2u);
 }
 
 

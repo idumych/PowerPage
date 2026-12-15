@@ -128,6 +128,43 @@ struct PixDeleter {
 typedef std::unique_ptr<PIX, PixDeleter> PixPtr;
 
 
+// Strokes thicker than this part of the capitals' height are bold: on the
+// test scans (200 and 300 dpi) regular words measure 0.10-0.21 (short ones
+// highest), bold ones 0.23-0.30.
+const float kBoldStroke = 0.22f;
+
+
+// How thick a word's strokes are, pixels: the median length of the black
+// runs along the rows of its box in a 1-bit image (mostly crossing stems).
+float
+StrokeWidth(PIX* binary, int left, int top, int right, int bottom)
+{
+	int width = pixGetWidth(binary);
+	left = std::max(left, 0);
+	right = std::min(right, width);
+	top = std::max(top, 0);
+	bottom = std::min(bottom, (int)pixGetHeight(binary));
+	std::vector<int> runs;
+	for (int y = top; y < bottom; y++) {
+		l_uint32* row = pixGetData(binary) + y * pixGetWpl(binary);
+		int run = 0;
+		for (int x = left; x <= right; x++) {
+			if (x < right && GET_DATA_BIT(row, x))
+				run++;
+			else if (run > 0) {
+				runs.push_back(run);
+				run = 0;
+			}
+		}
+	}
+	if (runs.empty())
+		return 0;
+	std::nth_element(runs.begin(), runs.begin() + runs.size() / 2,
+		runs.end());
+	return runs[runs.size() / 2];
+}
+
+
 #ifndef PP_NO_TESSERACT
 
 
@@ -362,6 +399,7 @@ RecogniseContent(const Document& document, int page,
 	OcrPageContent content;
 	content.angle = angle;
 	float scale = 72.0f / dpi;
+	PixPtr binary(api->GetThresholdedImage());
 	std::unique_ptr<tesseract::ResultIterator> it(api->GetIterator());
 	int line = 0;
 	if (it) {
@@ -395,6 +433,9 @@ RecogniseContent(const Document& document, int page,
 				// rowHeight is x-height + ascenders - descenders
 				word.capHeight = (rowHeight + descenders) * scale;
 				word.descent = (bottom - (y1 + y2) / 2.0f) * scale;
+				float stroke = binary ? StrokeWidth(binary.get(), left, top,
+					right, bottom) : 0;
+				word.bold = stroke > kBoldStroke * (rowHeight + descenders);
 			}
 			content.words.push_back(std::move(word));
 		} while (it->Next(tesseract::RIL_WORD));

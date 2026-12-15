@@ -255,6 +255,7 @@ struct OcrWord {
 	// ascenders above it. capHeight 0: not known, guessed from the boxes.
 	float descent = 0;
 	float capHeight = 0;
+	bool bold = false;				// thick strokes for capHeight
 };
 
 // What recognition found on a page, for WriteOcrOutput().

@@ -51,16 +51,16 @@ const float kDescent = 0.21f;
 const float kColourDpi = 100;
 
 
-// The fonts of the visible text. Slot 0 is the standard Helvetica with
-// WinAnsiEncoding (one-byte codes), slots 1.. embedded CID fonts (two-byte
-// glyph ids).
+// The fonts of the visible text. Slots 0 and 1 are the standard Helvetica
+// and Helvetica-Bold with WinAnsiEncoding (one-byte codes), slots 2..
+// embedded CID fonts (two-byte glyph ids).
 class TextFonts {
 public:
 								TextFonts(fz_context* ctx);
 
-			void				Encode(int c, int* _slot, int* _code,
-									float* _advance);
-			bool				IsSimple(int slot) const { return slot == 0; }
+			void				Encode(int c, bool bold, int* _slot,
+									int* _code, float* _advance);
+			bool				IsSimple(int slot) const { return slot <= 1; }
 	// The slot's font object, a new reference.
 			pdf_obj*			AddFont(pdf_document* pdf, int slot);
 
@@ -71,6 +71,7 @@ public:
 private:
 			fz_context*			fContext;
 			FontRef				fHelvetica;
+			FontRef				fBold;
 	// Borrowed: fHelvetica or MuPDF's fallback fonts, kept by the context.
 			std::vector<fz_font*> fCidFonts;
 };
@@ -80,22 +81,26 @@ TextFonts::TextFonts(fz_context* ctx)
 	:
 	fContext(ctx)
 {
-	Mu(ctx, [&] { *fHelvetica.Out() = fz_new_base14_font(ctx, "Helvetica"); });
+	Mu(ctx, [&] {
+		*fHelvetica.Out() = fz_new_base14_font(ctx, "Helvetica");
+		*fBold.Out() = fz_new_base14_font(ctx, "Helvetica-Bold");
+	});
 }
 
 
 void
-TextFonts::Encode(int c, int* _slot, int* _code, float* _advance)
+TextFonts::Encode(int c, bool bold, int* _slot, int* _code, float* _advance)
 {
 	fz_context* ctx = fContext;
 	fz_font* helvetica = fHelvetica.Get();
 	int code = c >= 32 ? fz_windows_1252_from_unicode(c) : -1;
 	if (code >= 32) {
+		fz_font* simple = bold ? fBold.Get() : helvetica;
 		Mu(ctx, [&] {
-			int glyph = fz_encode_character(ctx, helvetica, c);
-			*_advance = fz_advance_glyph(ctx, helvetica, glyph, 0);
+			int glyph = fz_encode_character(ctx, simple, c);
+			*_advance = fz_advance_glyph(ctx, simple, glyph, 0);
 		});
-		*_slot = 0;
+		*_slot = bold ? 1 : 0;
 		*_code = code;
 		return;
 	}
@@ -110,7 +115,8 @@ TextFonts::Encode(int c, int* _slot, int* _code, float* _advance)
 	// shortcut: a character no font has is drawn as .notdef and drops out
 	// of the text; upgrade if a script turns up that MuPDF's fonts lack.
 	auto found = std::find(fCidFonts.begin(), fCidFonts.end(), font);
-	*_slot = 1 + (int)(found - fCidFonts.begin());
+	// shortcut: no bold here; add MuPDF's bold fallbacks if it matters.
+	*_slot = 2 + (int)(found - fCidFonts.begin());
 	if (found == fCidFonts.end())
 		fCidFonts.push_back(font);
 	*_code = glyph;
@@ -122,17 +128,18 @@ TextFonts::AddFont(pdf_document* pdf, int slot)
 {
 	fz_context* ctx = fContext;
 	pdf_obj* result = nullptr;
-	if (slot == 0) {
+	if (IsSimple(slot)) {
 		Mu(ctx, [&] {
 			result = pdf_add_new_dict(ctx, pdf, 4);
 			pdf_dict_put(ctx, result, PDF_NAME(Type), PDF_NAME(Font));
 			pdf_dict_put(ctx, result, PDF_NAME(Subtype), PDF_NAME(Type1));
-			pdf_dict_put_name(ctx, result, PDF_NAME(BaseFont), "Helvetica");
+			pdf_dict_put_name(ctx, result, PDF_NAME(BaseFont),
+				slot == 0 ? "Helvetica" : "Helvetica-Bold");
 			pdf_dict_put(ctx, result, PDF_NAME(Encoding),
 				PDF_NAME(WinAnsiEncoding));
 		});
 	} else {
-		fz_font* font = fCidFonts[slot - 1];
+		fz_font* font = fCidFonts[slot - 2];
 		Mu(ctx, [&] { result = pdf_add_cid_font(ctx, pdf, font); });
 	}
 	return result;
@@ -324,7 +331,7 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 		for (int c : DecodeUtf8(words[i].text)) {
 			int slot, code;
 			float width;
-			fonts.Encode(c, &slot, &code, &width);
+			fonts.Encode(c, words[i].bold, &slot, &code, &width);
 			advances[i] += width;
 		}
 		const LineText& line = lines.at(words[i].line);
@@ -357,7 +364,7 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 		for (int c : chars) {
 			Code code;
 			float width;
-			fonts.Encode(c, &code.slot, &code.code, &width);
+			fonts.Encode(c, word.bold, &code.slot, &code.code, &width);
 			codes.push_back(code);
 		}
 

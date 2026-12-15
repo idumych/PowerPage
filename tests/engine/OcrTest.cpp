@@ -917,7 +917,8 @@ TEST(OcrAutomaticResolution)
 
 
 // The visible text sits on Tesseract's baseline and takes its capital
-// height (OcrWord::descent, capHeight), not guesses from the word boxes.
+// height (OcrWord::descent, capHeight), not guesses from the word boxes;
+// bold words are told by their strokes (OcrWord::bold).
 TEST(OcrLineMeasures)
 {
 	if (NoOcr("OcrLineMeasures"))
@@ -928,6 +929,19 @@ TEST(OcrLineMeasures)
 	OcrOptions options;
 	OcrPageContent content;
 	CHECK(RecognisePageContent(*document, 0, options, &content).Ok());
+	// The title (the first line) is bold, the rest regular.
+	int boldTitle = 0, title = 0, boldBody = 0;
+	for (const OcrWord& word : content.words) {
+		if (word.line == content.words.front().line) {
+			title++;
+			boldTitle += word.bold;
+		} else
+			boldBody += word.bold;
+	}
+	CHECK(title > 3);
+	CHECK_EQ(boldTitle, title);
+	CHECK_EQ(boldBody, 0);
+
 	int descending = 0, sitting = 0, tall = 0;
 	for (const OcrWord& word : content.words) {
 		CHECK(word.capHeight > 0);
