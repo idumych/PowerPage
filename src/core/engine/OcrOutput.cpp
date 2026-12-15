@@ -15,8 +15,8 @@
 // - kOcrSearchableImage: the invisible layer, AddOcrLayer().
 // - kOcrEditableText: after the page's content, white over each line of
 //   text (a box along the line, turned with it), then the words as visible
-//   text: Helvetica, sized to the line's capitals, stretched (Tz) to the
-//   line's width, each word at its place, in the colour of the word's ink.
+//   text: Helvetica, sized to the line's capitals, set from the line's
+//   start to its end with even gaps, in the colour of the word's ink.
 //   What isn't a text line stays as it was, pictures included.
 // - kOcrFinePageContent: before the page's content, white over the whole
 //   page and a clip to the picture regions, so that of the page's own
@@ -322,11 +322,21 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 	const std::map<int, LineText>& lines, const Raster& raster, float scale,
 	fz_matrix toUser, std::vector<bool>* _usedSlots)
 {
-	// One stretch (Tz) for each line, so that its letters keep one width:
-	// stretched to each word's box, a short word's side bearings throw it
-	// off ("a" came out squeezed).
+	// Each line is set like a line of type, from its scanned start to its
+	// end: one stretch (Tz) for its letters, one gap between its words.
+	// Put at each word's scanned place, Helvetica's widths, which aren't
+	// the scan's, left gaps uneven ("oftena  little"); stretched to each
+	// word's box, short words came out squeezed.
+	struct Setting {
+		int count = 0;
+		float boxes = 0;			// the words' widths on the scan
+		float natural = 0;			// and in Helvetica, unstretched
+		float stretch = 1;
+		float gap = 0;
+		float along = 0;			// where the next word goes
+	};
 	std::vector<float> advances(words.size(), 0);
-	std::map<int, std::pair<float, float>> widths;	// boxes, natural
+	std::map<int, Setting> settings;
 	for (size_t i = 0; i < words.size(); i++) {
 		for (int c : DecodeUtf8(words[i].text)) {
 			int slot, code;
@@ -336,8 +346,30 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 		}
 		const LineText& line = lines.at(words[i].line);
 		OcrSpan span = OcrWordSpan(words[i], line.frame);
-		widths[words[i].line].first += span.right - span.left;
-		widths[words[i].line].second += advances[i] * line.size;
+		Setting& setting = settings[words[i].line];
+		setting.count++;
+		setting.boxes += span.right - span.left;
+		setting.natural += advances[i] * line.size;
+	}
+	for (auto& entry : settings) {
+		Setting& setting = entry.second;
+		const LineText& line = lines.at(entry.first);
+		setting.along = line.left;
+		if (setting.natural <= 0)
+			continue;
+		float width = line.right - line.left;
+		setting.stretch = setting.boxes / setting.natural;
+		if (setting.count > 1) {
+			setting.gap = (width - setting.stretch * setting.natural)
+				/ (setting.count - 1);
+			// too narrow a gap reads as one word: narrower letters instead
+			float least = 0.2f * line.size;
+			if (setting.gap < least) {
+				setting.gap = least;
+				setting.stretch = std::max(width - least
+					* (setting.count - 1), 0.0f) / setting.natural;
+			}
+		}
 	}
 
 	std::string text = "BT\n";
@@ -384,19 +416,12 @@ VisibleText(TextFonts& fonts, const std::vector<OcrWord>& words,
 			std::copy(rgb, rgb + 3, currentColour);
 		}
 
-		const std::pair<float, float>& sums = widths[word.line];
-		float stretch = sums.second > 0 ? sums.first / sums.second * 100 : 100;
-		// but never into the next word
-		float natural = advances[i] * line.size;
-		if (i + 1 < words.size() && words[i + 1].line == word.line
-			&& natural > 0) {
-			float room = OcrWordSpan(words[i + 1], line.frame).left
-				- span.left - 0.15f * line.size;
-			stretch = std::min(stretch, std::max(room, span.right - span.left)
-				/ natural * 100);
-		}
-		text += PdfNumber(stretch) + " Tz\n";
-		fz_point origin = OcrFramePoint(line.frame, span.left, line.baseline);
+		Setting& setting = settings[word.line];
+		text += PdfNumber(setting.stretch * 100) + " Tz\n";
+		fz_point origin = OcrFramePoint(line.frame, setting.along,
+			line.baseline);
+		setting.along += setting.stretch * advances[i] * line.size
+			+ setting.gap;
 		fz_matrix matrix = fz_concat(fz_make_matrix(line.frame.u.x,
 			line.frame.u.y, -line.frame.v.x, -line.frame.v.y, origin.x,
 			origin.y), toUser);
