@@ -34,7 +34,12 @@ namespace {
 
 
 typedef MuRef<fz_stream, fz_drop_stream> StreamRef;
+// MuPDF 1.21 made fz_parse_xml() return the root node; before, a document.
+#if PP_MUPDF_VERSION >= 12100
 typedef MuRef<fz_xml, fz_drop_xml> XmlRef;
+#else
+typedef MuRef<fz_xml_doc, fz_drop_xml> XmlRef;
+#endif
 
 
 // #pragma mark - Files

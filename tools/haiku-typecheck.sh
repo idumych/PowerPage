@@ -42,6 +42,9 @@ EOF
 
 INC="-I$H"
 for d in "$H"/os "$H"/os/*/; do INC="$INC -I$d"; done
+# Haiku's compiler also searches os/add-ons/graphics (Screen.h includes
+# Accelerant.h from there)
+INC="$INC -I$H/os/add-ons/graphics"
 for d in ${TYPECHECK_INCLUDES:-}; do INC="$INC -I$ROOT/$d"; done
 
 [ -n "${TYPECHECK_SRCS:-}" ] || { echo "haiku-typecheck: TYPECHECK_SRCS is empty" >&2; exit 1; }
@@ -63,7 +66,7 @@ for f in $LISTED; do
 	out=$(g++ -std=c++17 -Wall -Wno-cpp -Wno-multichar -fsyntax-only $INC \
 		${TYPECHECK_CXXFLAGS:-} \
 		-include "$CACHE/shim.h" "$ROOT/$f" 2>&1 \
-		| grep -E "^[^ ].*: (fatal error|error|warning): " | grep -v "^$H/" | grep -v "redefined" || true)
+		| grep -E "^[^ ].*: (fatal error|error|warning): " | grep -v "^$H/.*: warning: " | grep -v "redefined" || true)
 	if [ -n "$out" ]; then echo "$out"; status=1; else echo "ok  $f"; fi
 done
 echo "typecheck: $n files, $( [ $status = 0 ] && echo PASS || echo FAIL )"

@@ -12,6 +12,7 @@
 
 #include <Alert.h>
 #include <Application.h>
+#include <Bitmap.h>
 #include <Button.h>
 #include <CardLayout.h>
 #include <Catalog.h>
@@ -693,7 +694,7 @@ MainWindow::_BuildToolBars()
 	_AddAssistItems(menu, false);
 	menu->RemoveItem(menu->CountItems() - 1);	// the ruler has its button
 	fToolMenus.push_back(menu);
-	BButton* button = bar->AddMenuButton("shapes", B_TRANSLATE("Drawing type"),
+	button = bar->AddMenuButton("shapes", B_TRANSLATE("Drawing type"),
 		kMsgSetAssist, menu);
 	button->Message()->AddInt32("assist", kAssistShapes);
 	button->Message()->AddBool("toggle shapes", true);
@@ -933,8 +934,8 @@ MainWindow::MenusBeginning()
 			? canvas->UndoLabel() : BString();
 		BString redo = canvas != NULL && canvas->CanRedo()
 			? canvas->RedoLabel() : BString();
-		fUndoItem->SetLabel(undo.IsEmpty() ? B_TRANSLATE("Undo") : undo);
-		fRedoItem->SetLabel(redo.IsEmpty() ? B_TRANSLATE("Redo") : redo);
+		fUndoItem->SetLabel(undo.IsEmpty() ? B_TRANSLATE("Undo") : undo.String());
+		fRedoItem->SetLabel(redo.IsEmpty() ? B_TRANSLATE("Redo") : redo.String());
 	}
 	_UpdateMenu(fMenuBar);
 	if (fRecentMenu != NULL)
