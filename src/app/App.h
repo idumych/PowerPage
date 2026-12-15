@@ -6,10 +6,10 @@
 #define POWERPAGE_APP_H
 
 #include <Application.h>
+#include <Messenger.h>
 
 
 class BFilePanel;
-class MainWindow;
 
 
 class App : public BApplication {
@@ -24,7 +24,7 @@ public:
 	virtual	void				AboutRequested();
 
 private:
-			MainWindow*			fWindow;
+			BMessenger			fWindow;
 			BFilePanel*			fOpenPanel;
 };
 
