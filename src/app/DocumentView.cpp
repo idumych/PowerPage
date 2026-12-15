@@ -764,13 +764,17 @@ DocumentView::MessageReceived(BMessage* message)
 		{
 			int32 delta = message->GetInt32("delta", 90);
 			pp::Status status;
+			bool turned = false;
 			for (int32 i = 0; message->HasInt32("pages", i); i++) {
 				pp::Status result = fJournal->RotatePage(
 					message->GetInt32("pages", i, 0), delta);
 				if (!result.Ok())
 					status = result;
+				else
+					turned = true;
 			}
-			_PdfChanged();
+			if (turned)
+				_PdfChanged();
 			if (!status.Ok()) {
 				(new BAlert(B_TRANSLATE("Rotate pages"),
 					status.Message().c_str(), B_TRANSLATE("OK"), NULL, NULL,
