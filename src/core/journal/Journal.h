@@ -255,6 +255,9 @@ public:
 	// Return the page indexes that changed (all for a structural step).
 			std::vector<int>	Undo(Journal& journal);
 			std::vector<int>	Redo(Journal& journal);
+	// The journal was saved here: undoing or redoing back to this step
+	// leaves it unmodified.
+			void				SetSaved();
 			void				Clear();
 
 			size_t				limit = 100;
@@ -269,6 +272,8 @@ private:
 	};
 			std::vector<Step>	fSteps;
 			size_t				fNext = 0;	// steps [0, fNext) can be undone
+			size_t				fSaved = 0;	// fNext when saved, or kNotSaved
+	static	const size_t		kNotSaved = (size_t)-1;
 			Step				fPending;
 			bool				fHavePending = false;
 };
