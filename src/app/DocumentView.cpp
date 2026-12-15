@@ -588,7 +588,9 @@ DocumentView::MessageReceived(BMessage* message)
 			float width = message->GetFloat("width", 595);
 			float height = message->GetFloat("height", 842);
 			const pp::SizeF& size = fJournal->Pages()[page].size;
-			if (size.width == width && size.height == height)
+			// the dialog shows tenths of a millimetre (0.28 pt)
+			if (fabsf(size.width - width) < 0.15f
+				&& fabsf(size.height - height) < 0.15f)
 				break;
 			_PageEdit(page, B_TRANSLATE("paper format"),
 				[=](pp::JournalPage& journalPage) {
