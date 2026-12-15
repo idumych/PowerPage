@@ -752,17 +752,16 @@ Journal::Save(const std::string& path)
 	if (path.empty())
 		return Status(kStatusBadValue);
 
-	// The background PDF first: the journal refers to its file.
+	// The background PDF first: the journal refers to its file. A changed
+	// one goes next to the journal, never over the scan the user opened
+	// (whose folder may not even be writable); once there, it is saved
+	// there again.
 	if (fPdf != nullptr && (fPdf->IsModified() || fPdf->Path().empty())) {
-		Status status;
-		if (fPdf->Path().empty()) {
-			std::string base = path;
-			size_t dot = base.rfind('.');
-			if (dot != std::string::npos && base.find('/', dot) == std::string::npos)
-				base.erase(dot);
-			status = fPdf->SaveAs(base + ".bg.pdf");
-		} else
-			status = fPdf->Save();
+		std::string base = path;
+		size_t dot = base.rfind('.');
+		if (dot != std::string::npos && base.find('/', dot) == std::string::npos)
+			base.erase(dot);
+		Status status = fPdf->SaveAs(base + ".bg.pdf");
 		if (!status.Ok())
 			return status;
 	}

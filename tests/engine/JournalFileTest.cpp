@@ -458,18 +458,31 @@ TEST(JournalSaveKeepsPdfChanges)
 	if (!journal)
 		return;
 	SizeF size = journal->Pages()[0].size;
+	std::string original = ReadFile(pdfPath);
 	CHECK(journal->RotatePage(0, 90).Ok());
 	CHECK(pdf->IsModified());
 	std::string path = kWork + "changed.xopp";
+	std::string saved = kWork + "changed.bg.pdf";
+	remove(saved.c_str());
 	CHECK(journal->Save(path).Ok());
 	CHECK(!pdf->IsModified());
-	CHECK_EQ(pdf->Path(), pdfPath);
+	// Next to the journal, not over the original.
+	CHECK_EQ(pdf->Path(), saved);
+	CHECK(ReadFile(pdfPath) == original);
+
+	// Changed again: saved over its own copy.
+	CHECK(journal->RotatePage(1, 180).Ok());
+	CHECK(journal->Save(path).Ok());
+	CHECK_EQ(pdf->Path(), saved);
+	CHECK(ReadFile(pdfPath) == original);
 
 	auto loaded = LoadJournal(path);
 	CHECK(loaded && loaded->Pdf());
 	if (!loaded || !loaded->Pdf())
 		return;
+	CHECK(loaded->Pdf()->Path().find("/changed.bg.pdf") != std::string::npos);
 	CHECK_EQ(loaded->Pdf()->PageRotation(0), 90);
+	CHECK_EQ(loaded->Pdf()->PageRotation(1), 180);
 	CHECK(Near(loaded->Pages()[0].size.width, size.height));
 
 	// A PDF from no file is saved next to the journal.
