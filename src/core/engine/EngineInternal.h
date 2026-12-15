@@ -142,8 +142,6 @@ struct Document::Impl {
 	pdf_document*				pdf = nullptr;
 	std::string					path;
 	std::string					password;
-	bool						fromFile = false;	// path holds its bytes
-	bool						incrementalOk = true;
 	bool						modified = false;
 	uint64_t					revision = 1;
 	std::vector<uint64_t>		pageRevisions;

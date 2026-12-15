@@ -7,8 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 
 #include "Engine.h"
 #include "Test.h"
@@ -18,15 +16,6 @@ using namespace pp;
 
 
 namespace {
-
-
-std::string
-ReadFile(const std::string& path)
-{
-	std::ifstream in(path, std::ios::binary);
-	return std::string(std::istreambuf_iterator<char>(in),
-		std::istreambuf_iterator<char>());
-}
 
 
 bool
@@ -50,7 +39,6 @@ TEST(DocumentOpenText)
 	if (!document)
 		return;
 	CHECK_EQ(document->PageCount(), 3);
-	CHECK_EQ(document->Title(), std::string("PowerPage test document"));
 	CHECK(!document->IsModified());
 	SizeF size;
 	CHECK(document->PageSize(0, &size).Ok());
@@ -196,11 +184,6 @@ TEST(DocumentRender)
 	cancelled.cancel = &cancel;
 	CHECK_EQ(document->RenderPage(0, 1, &tile, cancelled).Code(),
 		kStatusCancelled);
-
-	Bitmap thumbnail;
-	CHECK(document->RenderThumbnail(0, 128, &thumbnail).Ok());
-	CHECK_EQ(thumbnail.height, 128);
-	CHECK(thumbnail.width < 128 && thumbnail.width > 80);
 	CHECK(!document->RenderPage(5, 1, &bitmap).Ok());
 }
 
@@ -222,27 +205,13 @@ TEST(DocumentRotateAndSave)
 	SizeF size;
 	CHECK(document->PageSize(0, &size).Ok());
 	CHECK(std::fabs(size.width - 842) < 0.5f);
-	CHECK(document->RotatePages({0, 2}, -90).Ok());
-	CHECK_EQ(document->PageRotation(0), 0);
-	CHECK_EQ(document->PageRotation(2), 270);
+	CHECK(document->SetPageRotation(2, 270).Ok());
 	CHECK(!document->SetPageRotation(0, 45).Ok());
 
-	// Incremental: the original bytes stay at the start of the file.
-	std::string before = ReadFile(path);
-	SaveOptions incremental;
-	incremental.incremental = true;
-	CHECK(document->Save(incremental).Ok());
+	CHECK(document->Save().Ok());
 	CHECK(!document->IsModified());
-	std::string after = ReadFile(path);
-	CHECK(after.size() > before.size());
-	CHECK(after.compare(0, before.size(), before) == 0);
 	CHECK_EQ(document->PageRotation(2), 270);
-
-	// A second incremental save builds on the first.
 	CHECK(document->SetPageRotation(1, 180).Ok());
-	CHECK(document->Save(incremental).Ok());
-	std::string third = ReadFile(path);
-	CHECK(third.compare(0, after.size(), after) == 0);
 
 	// Save As, full rewrite, then reopen.
 	std::string other = "obj/host-work/rotate-full.pdf";
@@ -257,38 +226,26 @@ TEST(DocumentRotateAndSave)
 		std::vector<OutlineItem> outline;
 		CHECK(reopened->GetOutline(&outline).Ok() && outline.size() == 3);
 	}
-	auto incrementalCopy = fixtures::Open(path);
-	CHECK(incrementalCopy != nullptr && incrementalCopy->PageRotation(1) == 180);
+	auto saved = fixtures::Open(path);
+	CHECK(saved != nullptr && saved->PageRotation(2) == 270);
 }
 
 
-TEST(DocumentPages)
+TEST(DocumentInsertImagePage)
 {
 	std::string path = fixtures::Copy("text.pdf", "pages.pdf");
 	auto document = fixtures::Open(path);
 	if (!document)
 		return;
-	CHECK(document->SetPageRotation(2, 90).Ok());
-	CHECK(document->MovePage(2, 0).Ok());
-	CHECK_EQ(document->PageRotation(0), 90);
-	CHECK_EQ(document->PageRotation(1), 0);
-	CHECK(document->MovePage(0, 2).Ok());
-	CHECK_EQ(document->PageRotation(2), 90);
-	CHECK(!document->MovePage(0, 3).Ok());
-
 	CHECK(document->InsertImagePage(1, fixtures::Path("page.png")).Ok());
 	CHECK_EQ(document->PageCount(), 4);
 	SizeF size;
 	CHECK(document->PageSize(1, &size).Ok());
 	CHECK(std::fabs(size.width - 8.27f * 72) < 1);
 	CHECK(!document->PageHasText(1));
-
-	CHECK(document->DeletePages({1, 3}).Ok());
-	CHECK_EQ(document->PageCount(), 2);
-	CHECK(!document->DeletePages({0, 1}).Ok());
 	CHECK(document->SaveAs("obj/host-work/pages-saved.pdf").Ok());
 	auto reopened = fixtures::Open("obj/host-work/pages-saved.pdf");
-	CHECK(reopened != nullptr && reopened->PageCount() == 2);
+	CHECK(reopened != nullptr && reopened->PageCount() == 4);
 }
 
 

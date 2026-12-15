@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <sys/stat.h>
 
 
@@ -19,18 +18,6 @@ namespace pp {
 
 
 namespace {
-
-
-bool
-CopyFile(const std::string& from, const std::string& to)
-{
-	std::ifstream in(from, std::ios::binary);
-	std::ofstream out(to, std::ios::binary | std::ios::trunc);
-	if (!in || !out)
-		return false;
-	out << in.rdbuf();
-	return (bool)out;
-}
 
 
 int
@@ -345,7 +332,6 @@ Document::Open(const std::string& path, std::unique_ptr<Document>* _document,
 			return status;
 		document->fImpl->path = path;
 		document->fImpl->password = password;
-		document->fImpl->fromFile = true;
 		document->fImpl->ResetPageRevisions();
 		if (document->fImpl->pageRevisions.empty())
 			return Status(kStatusFormatError, "The document has no pages.");
@@ -446,26 +432,6 @@ Document::Path() const
 }
 
 
-std::string
-Document::Title() const
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	try {
-		fz_context* ctx = ThreadContext();
-		char buffer[512];
-		int length = -1;
-		Mu(ctx, [&] {
-			length = fz_lookup_metadata(ctx, &fImpl->pdf->super,
-				FZ_META_INFO_TITLE, buffer, sizeof(buffer));
-		});
-		if (length > 0)
-			return buffer;
-	} catch (const std::exception&) {
-	}
-	return "";
-}
-
-
 bool
 Document::IsModified() const
 {
@@ -475,18 +441,18 @@ Document::IsModified() const
 
 
 Status
-Document::Save(const SaveOptions& options)
+Document::Save()
 {
 	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
 	if (fImpl->path.empty())
 		return Status(kStatusBadValue, "The document has no file yet; use "
 			"Save As.");
-	return SaveAs(fImpl->path, options);
+	return SaveAs(fImpl->path);
 }
 
 
 Status
-Document::SaveAs(const std::string& path, const SaveOptions& options)
+Document::SaveAs(const std::string& path)
 {
 	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
 	if (path.empty())
@@ -494,54 +460,34 @@ Document::SaveAs(const std::string& path, const SaveOptions& options)
 	Impl* impl = fImpl.get();
 	try {
 		fz_context* ctx = ThreadContext();
-		bool samePath = path == impl->path;
-		int canIncremental = 0;
-		if (options.incremental && impl->fromFile && impl->incrementalOk) {
-			Mu(ctx, [&] {
-				canIncremental = pdf_can_be_saved_incrementally(ctx,
-					impl->pdf);
-			});
-		}
-
 		pdf_write_options writeOptions;
 		memcpy(&writeOptions, &pdf_default_write_options,
 			sizeof(writeOptions));
-		std::string target = path;
-		if (canIncremental) {
-			// An incremental save appends to the target, so a Save As
-			// starts from a copy of the original bytes.
-			if (!samePath && !CopyFile(impl->path, path))
-				return Status(kStatusIOError, "\"" + path + "\" could not "
-					"be written.");
-			writeOptions.do_incremental = 1;
-		} else {
-			writeOptions.do_garbage = options.garbageCollect ? 1 : 0;
-			writeOptions.do_compress = 1;
-			writeOptions.do_compress_images = 1;
-			writeOptions.do_compress_fonts = 1;
-			// Written next to the target and renamed over it, so a failed
-			// save never leaves a half-written file (and saving over the
-			// file being read works).
-			target = path + ".powerpage-tmp";
-		}
+		writeOptions.do_garbage = 1;
+		writeOptions.do_compress = 1;
+		writeOptions.do_compress_images = 1;
+		writeOptions.do_compress_fonts = 1;
+		// Written next to the target and renamed over it, so a failed save
+		// never leaves a half-written file (and saving over the file being
+		// read works).
+		std::string target = path + ".powerpage-tmp";
 		const char* ctarget = target.c_str();
 		try {
 			Mu(ctx, [&] {
 				pdf_save_document(ctx, impl->pdf, ctarget, &writeOptions);
 			});
 		} catch (...) {
-			if (target != path)
-				remove(target.c_str());
+			remove(target.c_str());
 			throw;
 		}
-		if (target != path && rename(target.c_str(), path.c_str()) != 0) {
+		if (rename(target.c_str(), path.c_str()) != 0) {
 			remove(target.c_str());
 			return Status(kStatusIOError, "\"" + path + "\" could not be "
 				"written.");
 		}
 
-		// Read the document back from what was written, so that later
-		// (incremental) saves build on this file.
+		// Read the document back from what was written, so that it works
+		// from the file it now names.
 		pdf_document* reopened = nullptr;
 		try {
 			Status status = OpenPdf(ctx, path, impl->password, &reopened);
@@ -553,14 +499,8 @@ Document::SaveAs(const std::string& path, const SaveOptions& options)
 		if (reopened != nullptr) {
 			pdf_drop_document(ctx, impl->pdf);
 			impl->pdf = reopened;
-			impl->incrementalOk = true;
-		} else {
-			// The file is saved, but the old one is still what we read;
-			// further incremental saves would not fit it.
-			impl->incrementalOk = false;
 		}
 		impl->path = path;
-		impl->fromFile = true;
 		impl->modified = false;
 		return Status();
 	} catch (const std::exception& error) {
@@ -649,88 +589,6 @@ Document::SetPageRotation(int page, int degrees)
 		fImpl->Touch(page);
 		return Status();
 	} catch (const std::exception& error) {
-		return StatusFromException(error);
-	}
-}
-
-
-Status
-Document::RotatePages(const std::vector<int>& pages, int delta)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	if (delta % 90 != 0)
-		return Status(kStatusBadValue);
-	for (int page : pages) {
-		if (!fImpl->ValidPage(page))
-			return Status(kStatusBadValue);
-	}
-	for (int page : pages) {
-		Status status = SetPageRotation(page, PageRotation(page) + delta);
-		if (!status.Ok())
-			return status;
-	}
-	return Status();
-}
-
-
-Status
-Document::MovePage(int from, int to)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	if (!fImpl->ValidPage(from) || !fImpl->ValidPage(to))
-		return Status(kStatusBadValue);
-	if (from == to)
-		return Status();
-	try {
-		fz_context* ctx = ThreadContext();
-		pdf_document* pdf = fImpl->pdf;
-		ObjRef page;
-		Mu(ctx, [&] {
-			*page.Out() = pdf_keep_obj(ctx, pdf_lookup_page_obj(ctx, pdf,
-				from));
-			pdf_delete_page(ctx, pdf, from);
-			pdf_insert_page(ctx, pdf, to, page.Get());
-		});
-		uint64_t moved = fImpl->pageRevisions[from];
-		fImpl->pageRevisions.erase(fImpl->pageRevisions.begin() + from);
-		fImpl->pageRevisions.insert(fImpl->pageRevisions.begin() + to, moved);
-		// Pages between the two positions now show other content.
-		fImpl->revision++;
-		fImpl->modified = true;
-		for (int i = std::min(from, to); i <= std::max(from, to); i++)
-			fImpl->pageRevisions[i] = fImpl->revision;
-		return Status();
-	} catch (const std::exception& error) {
-		fImpl->ResetPageRevisions();
-		return StatusFromException(error);
-	}
-}
-
-
-Status
-Document::DeletePages(const std::vector<int>& pages)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	std::vector<int> sorted = pages;
-	std::sort(sorted.begin(), sorted.end());
-	sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
-	for (int page : sorted) {
-		if (!fImpl->ValidPage(page))
-			return Status(kStatusBadValue);
-	}
-	if (sorted.size() >= fImpl->pageRevisions.size())
-		return Status(kStatusBadValue, "A document needs at least one page.");
-	try {
-		fz_context* ctx = ThreadContext();
-		for (auto i = sorted.rbegin(); i != sorted.rend(); ++i) {
-			int page = *i;
-			Mu(ctx, [&] { pdf_delete_page(ctx, fImpl->pdf, page); });
-		}
-		fImpl->ResetPageRevisions();
-		fImpl->modified = true;
-		return Status();
-	} catch (const std::exception& error) {
-		fImpl->ResetPageRevisions();
 		return StatusFromException(error);
 	}
 }
@@ -851,24 +709,6 @@ Document::RenderPage(int page, float scale, Bitmap* _bitmap,
 	} catch (const std::exception& error) {
 		return StatusFromException(error);
 	}
-}
-
-
-Status
-Document::RenderThumbnail(int page, int maxSize, Bitmap* _bitmap) const
-{
-	if (maxSize <= 0)
-		return Status(kStatusBadValue);
-	SizeF size;
-	Status status = PageSize(page, &size);
-	if (!status.Ok())
-		return status;
-	float longest = std::max(size.width, size.height);
-	if (longest <= 0)
-		return Status(kStatusFormatError);
-	// A hair under, so rounding up never gives maxSize + 1.
-	float scale = (maxSize - 0.01f) / longest;
-	return RenderPage(page, scale, _bitmap);
 }
 
 
