@@ -1124,4 +1124,12 @@ TEST(OcrRerunReadsTheScan)
 	std::vector<std::string> found = OcrWords(*document, 0, &allOcr);
 	CHECK(WordAccuracy(TruthWords(truth, 0), found) >= 0.97f);
 
+	// A run cancelled before its result is written keeps the earlier one.
+	uint64_t revision = document->PageRevision(0);
+	CHECK_EQ(OcrPage(*document, 0, options,
+		[](int, int, const std::string&) { return false; }, nullptr).Code(),
+		kStatusCancelled);
+	CHECK(OcrWords(*document, 0) == found);
+	CHECK_EQ(ContentStreams(*document, 0).size(), streams.size());
+	CHECK(document->PageRevision(0) > revision);
 }

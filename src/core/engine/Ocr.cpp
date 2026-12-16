@@ -472,13 +472,39 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 		*_result = result;
 		return Status();
 	}
+	// An earlier result in visible text or on white would be read instead
+	// of the scan under it, so it comes off; but it is put back unless a
+	// new one replaces it, so that a cancelled or failed run loses no text.
+	ObjRef saved;
+	uint64_t removed = 0;
 	{
-		// An earlier result in visible text or on white would be read
-		// instead of the scan under it.
 		std::lock_guard<std::recursive_mutex> _(impl->lock);
-		if (RemoveOcrLayer(ctx, *impl, page))
+		pdf_obj* object = impl->PageObject(ctx, page);
+		Mu(ctx, [&] {
+			*saved.Out() = pdf_deep_copy_obj(ctx,
+				pdf_resolve_indirect(ctx, object));
+		});
+		if (RemoveOcrLayer(ctx, *impl, page)) {
 			impl->Touch(page);
+			removed = impl->pageRevisions[page];
+		}
 	}
+	auto fail = [&](const Status& status) {
+		std::lock_guard<std::recursive_mutex> _(impl->lock);
+		if (removed == 0 || !impl->ValidPage(page)
+			|| impl->pageRevisions[page] != removed)
+			return status;
+		pdf_obj* object = impl->PageObject(ctx, page);
+		Mu(ctx, [&] {
+			for (int i = pdf_dict_len(ctx, object) - 1; i >= 0; i--)
+				pdf_dict_del(ctx, object, pdf_dict_get_key(ctx, object, i));
+			for (int i = 0; i < pdf_dict_len(ctx, saved.Get()); i++)
+				pdf_dict_put(ctx, object, pdf_dict_get_key(ctx, saved.Get(),
+					i), pdf_dict_get_val(ctx, saved.Get(), i));
+		});
+		impl->Touch(page);
+		return status;
+	};
 
 	if (options.fixPage && (options.detectSkew || options.detectRotation)) {
 		AutoStraightenOptions straighten;
@@ -488,7 +514,7 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 		Status status = AutoStraighten(document, {page}, straighten, nullptr,
 			&done);
 		if (!status.Ok())
-			return status;
+			return fail(status);
 		if (!done.empty()) {
 			result.rotationApplied = done[0].rotationApplied;
 			result.skewApplied = done[0].skewApplied;
@@ -500,7 +526,7 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 	Status status = RecogniseContent(document, page, options, api, progress,
 		base, total, stage, &content, &revision);
 	if (!status.Ok())
-		return status;
+		return fail(status);
 	result.words = (int)content.words.size();
 	result.meanConfidence = content.words.empty() ? 0
 		: (float)api->MeanTextConf();
@@ -509,12 +535,12 @@ RecognisePage(Document& document, int page, const OcrOptions& options,
 	{
 		std::lock_guard<std::recursive_mutex> _(impl->lock);
 		if (!impl->ValidPage(page) || impl->pageRevisions[page] != revision)
-			return Status(kStatusError, "Page "
+			return fail(Status(kStatusError, "Page "
 				+ std::to_string(page + 1) + " changed while its text was "
-				"being recognised.");
+				"being recognised."));
 		status = WriteOcrOutput(ctx, *impl, page, content, options.output);
 		if (!status.Ok())
-			return status;
+			return fail(status);
 		impl->Touch(page);
 	}
 	*_result = result;
