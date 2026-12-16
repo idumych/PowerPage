@@ -96,11 +96,12 @@ VitruvianOS 0.7.0 in a VM and on Linux under sway (Wayland).
 
 ## Status
 
-0.1.0 is the first release of the Xournal++-style rework. Every package was
-installed and tested on its platform: opening a PDF, OCR and Find, Auto
-straighten, drawing and saving a journal, and PDF export. Most of the rest was
-checked by hand on Renku OS, as listed below; what isn't listed is written
-but not yet tried by hand.
+0.1.0 is the first release of the Xournal++-style rework. The Linux x86_64
+AppImage went through the full release test: opening a PDF, OCR and Find,
+Auto straighten, drawing and saving a journal, and PDF export. The other
+packages were built but not run for this release (see Platforms). Most of the
+rest was checked by hand on Renku OS during development, as listed below;
+what isn't listed is written but not yet tried by hand.
 
 | Part | State |
 |---|---|
@@ -113,7 +114,7 @@ but not yet tried by hand.
 | Rotation, straightening and OCR on a journal | work on Renku: Auto straighten levelled 2 of 4 scanned pages, OCR recognised 4 pages (374 words), Find found a word in the recognised text, Rotate page turned the ink with the page |
 | Enhanced OCR dialog: page range with odd/even, automatic resolution, detect skew and rotation with or without fixing the page, ignore existing text, comments and form fields; output as searchable image, editable text and images, or fine page content; into a new document | works on Renku: each output type on a crooked scan, the crooked page left crooked and still searchable, even pages recognised into a new tab; 17 new host tests. Editable text and Fine page content checked again on Renku on a 4-page crooked scan: the visible text sits on Tesseract's baselines and every line is sized to its capitals, so lines no longer come out condensed. Visible text is Helvetica, so bold becomes regular, and each word is stretched to its scanned width, so word spacing is a little uneven |
 | Window: menus, toolbars, tabs, sidebar, status bar | works on Renku |
-| Packages | `.hpkg` built in a Haiku R1/beta6 VM, `.deb` and AppImage in CI; each installed and put through the release test above on its platform |
+| Packages | `.hpkg` built in a Haiku R1/beta6 VM, `.deb` and AppImage in CI; the x86_64 AppImage release-tested, the aarch64 one started in CI, the others not run for 0.1.0 |
 
 **Known limits.** OCR needs Tesseract's language files: the packages ship
 them, but a build run from its folder greys out OCR unless
@@ -144,11 +145,11 @@ The full list, with the reasons, is in `docs/ui.md`.
 
 | Platform | State |
 |---|---|
-| Haiku R1/beta6 (x86_64) | the 0.1.0 `.hpkg`, release-tested in QEMU |
+| Haiku R1/beta6 (x86_64) | the 0.1.0 `.hpkg`; built on R1/beta6, not yet run there |
 | Renku OS (x86_64, nightly build00119) | the same `.hpkg`; built, run and checked by hand in QEMU (see Status) |
 | Renku OS (arm64) | no package yet: Renku's arm64 repository has no MuPDF or Tesseract, so they have to be cross-built and linked in first |
-| VitruvianOS 0.7 (amd64, arm64) | the 0.1.0 `.deb`s, release-tested in QEMU (arm64 emulated) |
-| Linux (Hokku; x86_64, aarch64) | the 0.1.0 AppImages, release-tested under X11 (Xvfb); started under X11 and Wayland in CI on both architectures. Stylus pressure needs Hokku to pass it on (it doesn't yet) |
+| VitruvianOS 0.7 (amd64, arm64) | the 0.1.0 `.deb`s; a build of the same app code opened and straightened a scan on 0.7.0 amd64 in QEMU; arm64 not yet run |
+| Linux (Hokku; x86_64, aarch64) | the 0.1.0 AppImages: x86_64 release-tested under X11 (Xvfb); both started under X11 and Wayland in CI. Stylus pressure needs Hokku to pass it on (it doesn't yet) |
 
 ## Using it
 
