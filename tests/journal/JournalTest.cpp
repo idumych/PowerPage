@@ -289,6 +289,15 @@ TEST(JournalUndoSavedState)
 		undo.Undo(journal);
 		CHECK(journal.IsModified());
 	}
+
+	// A journal that starts modified (made in memory, never saved): its
+	// start is not a saved state.
+	Journal unsaved;
+	unsaved.SetModified();
+	UndoStack fresh;
+	Edit(unsaved, fresh);
+	fresh.Undo(unsaved);
+	CHECK(unsaved.IsModified());
 }
 
 
@@ -301,10 +310,8 @@ TEST(JournalPageOperations)
 	CHECK_EQ(journal.Pages().size(), (size_t)1);
 	journal.Pages()[0].size = {300, 200};
 	journal.Pages()[0].background.style = kPaperGraph;
-	uint64_t revision = journal.Revision();
 
 	journal.InsertPage(1, 0);
-	CHECK(journal.Revision() > revision);
 	CHECK(journal.IsModified());
 	CHECK_EQ(journal.Pages().size(), (size_t)2);
 	CHECK(Near(journal.Pages()[1].size.width, 300));
@@ -397,15 +404,15 @@ TEST(JournalPdfPages)
 
 	// A rotation made on the PDF directly, picked up by SyncWithPdf().
 	pdf->SetPageRotation(0, 0);
-	uint64_t revision = journal->Revision();
+	journal->SetModified(false);
 	journal->SyncWithPdf();
-	CHECK(journal->Revision() > revision);
+	CHECK(journal->IsModified());
 	CHECK(Near(journal->Pages()[0].size.width, size.width));
 	CHECK(Near(StrokeAt(journal->Pages()[0], 0).points[0].x, 10));
 	CHECK(Near(StrokeAt(journal->Pages()[0], 0).points[0].y, 20));
-	revision = journal->Revision();
+	journal->SetModified(false);
 	journal->SyncWithPdf();
-	CHECK_EQ(journal->Revision(), revision);
+	CHECK(!journal->IsModified());
 
 	// Pages like a PDF page are paper of its size.
 	journal->InsertPage(1, 0);

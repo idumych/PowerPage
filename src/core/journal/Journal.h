@@ -197,7 +197,8 @@ public:
 	// The .xopp file it was loaded from or last saved to; empty if none.
 			const std::string&	Path() const { return fPath; }
 			bool				IsModified() const { return fModified; }
-			void				SetModified(bool modified = true);
+			void				SetModified(bool modified = true)
+									{ fModified = modified; }
 
 	// The background PDF, if any. Rotation, straightening and OCR are done
 	// on it through Engine.h; call SyncWithPdf() afterwards.
@@ -219,13 +220,9 @@ public:
 	// (clockwise). For a PDF background the PDF page's /Rotate changes.
 			Status				RotatePage(int index, int degrees);
 
-	// Increases on every change made through this class or SetModified().
-			uint64_t			Revision() const { return fRevision; }
-
 private:
 			std::string			fPath;
 			bool				fModified = false;
-			uint64_t			fRevision = 0;
 			std::shared_ptr<Document> fPdf;
 			// The /Rotate of each PDF page when last synced, so that
 			// SyncWithPdf() knows which way a page turned.

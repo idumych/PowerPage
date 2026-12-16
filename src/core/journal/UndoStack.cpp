@@ -17,6 +17,10 @@ void
 UndoStack::Begin(const Journal& journal, const std::vector<int>& pages,
 	const std::string& label)
 {
+	// changed outside the history (or never saved): this is not the saved
+	// state, so coming back here must leave the journal modified
+	if (fNext == fSaved && journal.IsModified())
+		fSaved = kNotSaved;
 	fPending = Step();
 	fPending.label = label;
 	const std::vector<JournalPage>& all = journal.Pages();
@@ -33,11 +37,9 @@ UndoStack::Begin(const Journal& journal, const std::vector<int>& pages,
 void
 UndoStack::BeginStructural(const Journal& journal, const std::string& label)
 {
-	fPending = Step();
-	fPending.label = label;
+	Begin(journal, {}, label);
 	fPending.structural = true;
 	fPending.before = journal.Pages();
-	fHavePending = true;
 }
 
 
@@ -123,10 +125,7 @@ Restore(Journal& journal, bool structural, const std::vector<int>& pages,
 			changed.push_back(pages[k]);
 		}
 	}
-	// the revision moves on even back at the saved state
-	journal.SetModified();
-	if (saved)
-		journal.SetModified(false);
+	journal.SetModified(!saved);
 	return changed;
 }
 
