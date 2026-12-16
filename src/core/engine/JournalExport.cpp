@@ -477,35 +477,37 @@ Journal::ExportPdf(const std::string& path, const std::vector<int>& pages)
 		fz_context* ctx = ThreadContext();
 		PdfRef out;
 		GraftMapRef map;
-		Mu(ctx, [&] {
-			*out.Out() = pdf_create_document(ctx);
-			*map.Out() = pdf_new_graft_map(ctx, out.Get());
-		});
+		Mu(ctx, [&] { *out.Out() = pdf_create_document(ctx); });
 
-		std::unique_lock<std::recursive_mutex> pdfLock;
-		pdf_document* source = nullptr;
-		int sourcePages = 0;
-		if (fPdf != nullptr) {
-			pdfLock = std::unique_lock<std::recursive_mutex>(
-				fPdf->GetImpl()->lock);
-			source = fPdf->GetImpl()->pdf;
-			sourcePages = (int)fPdf->GetImpl()->pageRevisions.size();
-		}
-
+		// The source's lock per page only, so the window can go on drawing
+		// it. A save meanwhile replaces its pdf_document; a graft map takes
+		// objects from one document only.
+		Document::Impl* source = fPdf != nullptr ? fPdf->GetImpl() : nullptr;
+		pdf_document* mapped = nullptr;
 		for (int index : indexes) {
 			const JournalPage& page = fPages[index];
 			int pdfPage = page.background.pdfPage;
 			int count = 0;
 			Mu(ctx, [&] { count = pdf_count_pages(ctx, out.Get()); });
-			if (page.background.kind == kBackgroundPdf && source != nullptr
-				&& pdfPage >= 0 && pdfPage < sourcePages) {
-				Mu(ctx, [&] {
-					pdf_graft_mapped_page(ctx, map.Get(), count, source,
-						pdfPage);
-				});
-				if (HasVisibleElements(page))
-					OverlayPage(ctx, out.Get(), count, page);
-				continue;
+			if (page.background.kind == kBackgroundPdf && source != nullptr) {
+				std::unique_lock<std::recursive_mutex> lock(source->lock);
+				if (source->ValidPage(pdfPage)) {
+					pdf_document* from = source->pdf;
+					if (from != mapped) {
+						Mu(ctx, [&] {
+							*map.Out() = pdf_new_graft_map(ctx, out.Get());
+						});
+						mapped = from;
+					}
+					Mu(ctx, [&] {
+						pdf_graft_mapped_page(ctx, map.Get(), count, from,
+							pdfPage);
+					});
+					lock.unlock();
+					if (HasVisibleElements(page))
+						OverlayPage(ctx, out.Get(), count, page);
+					continue;
+				}
 			}
 			ObjRef resources;
 			BufferRef contents;
@@ -533,8 +535,7 @@ Journal::ExportPdf(const std::string& path, const std::vector<int>& pages)
 		remove(temporary.c_str());
 		return StatusFromException(error, kStatusIOError);
 	}
-	if (rename(temporary.c_str(), path.c_str()) != 0) {
-		remove(temporary.c_str());
+	if (!ReplaceFile(temporary, path)) {
 		return Status(kStatusIOError, "\"" + path + "\" could not be "
 			"written.");
 	}

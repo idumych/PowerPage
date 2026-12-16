@@ -8,6 +8,7 @@
 
 #include "EngineInternal.h"
 
+#include <algorithm>
 #include <cmath>
 
 
@@ -75,12 +76,21 @@ RenderRaster(fz_context* ctx, const Document::Impl& impl, int page, float dpi,
 	fz_matrix ctm = fz_scale(dpi / 72.0f, dpi / 72.0f);
 	fz_colorspace* colorspace = grey ? fz_device_gray(ctx)
 		: fz_device_rgb(ctx);
+	fz_page* p = pageRef.Get();
+	fz_rect bounds;
+	Mu(ctx, [&] { bounds = fz_bound_page(ctx, p); });
+	// Like RenderPage(): at most 1 << 28 pixels, at a whole dpi so that
+	// callers can hand it on.
+	double pixels = (double)(bounds.x1 - bounds.x0) * (bounds.y1 - bounds.y0)
+		* dpi * dpi / (72 * 72);
+	if (pixels > (double)(1 << 28)) {
+		dpi = std::max(1.0, std::floor(dpi * std::sqrt((1 << 28) / pixels)));
+		ctm = fz_scale(dpi / 72.0f, dpi / 72.0f);
+	}
 	// What fz_new_pixmap_from_page() does, with the page's parts run one
 	// by one.
 	Mu(ctx, [&] {
-		fz_page* p = pageRef.Get();
-		fz_irect box = fz_round_rect(fz_transform_rect(fz_bound_page(ctx, p),
-			ctm));
+		fz_irect box = fz_round_rect(fz_transform_rect(bounds, ctm));
 		*pixmap.Out() = fz_new_pixmap_with_bbox(ctx, colorspace, box,
 			nullptr, 0);
 		fz_clear_pixmap_with_value(ctx, pixmap.Get(), 0xff);
@@ -99,7 +109,9 @@ RenderRaster(fz_context* ctx, const Document::Impl& impl, int page, float dpi,
 			fz_run_page_widgets(ctx, p, device.Get(), fz_identity, nullptr);
 		fz_close_device(ctx, device.Get());
 	});
-	return RasterFromPixmap(ctx, pixmap.Get(), grey);
+	Raster raster = RasterFromPixmap(ctx, pixmap.Get(), grey);
+	raster.dpi = dpi;
+	return raster;
 }
 
 

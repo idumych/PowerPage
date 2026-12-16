@@ -465,7 +465,7 @@ DetectOrientation(const Document& document, int page,
 				return Status(kStatusBadValue);
 			raster = RenderRaster(ThreadContext(), *impl, page, kDpi, true);
 		}
-		return DetectOrientationOfRaster(raster, kDpi, _result);
+		return DetectOrientationOfRaster(raster, (int)raster.dpi, _result);
 	} catch (const std::exception& error) {
 		return StatusFromException(error);
 	}

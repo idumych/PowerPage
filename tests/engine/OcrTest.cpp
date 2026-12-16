@@ -886,6 +886,29 @@ TEST(RenderWithoutComments)
 }
 
 
+TEST(RenderRasterCapsPixels)
+{
+	// A 200-inch page at 100 dpi would take 400 million pixels.
+	std::string path = fixtures::Copy("clean.pdf", "huge-page.pdf");
+	auto document = fixtures::Open(path);
+	if (!document)
+		return;
+	fz_context* ctx = ThreadContext();
+	Document::Impl* impl = document->GetImpl();
+	std::lock_guard<std::recursive_mutex> _(impl->lock);
+	pdf_obj* page = impl->PageObject(ctx, 0);
+	Mu(ctx, [&] {
+		pdf_dict_del(ctx, page, PDF_NAME(CropBox));
+		pdf_dict_put_rect(ctx, page, PDF_NAME(MediaBox),
+			fz_make_rect(0, 0, 14400, 14400));
+	});
+	Raster raster = RenderRaster(ctx, *impl, 0, 100, true);
+	CHECK((int64_t)raster.width * raster.height <= (int64_t)1 << 28);
+	CHECK(raster.dpi > 0 && raster.dpi < 100);
+	CHECK_EQ(raster.width, (int)std::lround(14400 * raster.dpi / 72));
+}
+
+
 TEST(OcrAutomaticResolution)
 {
 	struct { const char* file; int dpi; } kCases[] = {
@@ -1100,4 +1123,13 @@ TEST(OcrRerunReadsTheScan)
 	bool allOcr = false;
 	std::vector<std::string> found = OcrWords(*document, 0, &allOcr);
 	CHECK(WordAccuracy(TruthWords(truth, 0), found) >= 0.97f);
+
+	// A run cancelled before its result is written keeps the earlier one.
+	uint64_t revision = document->PageRevision(0);
+	CHECK_EQ(OcrPage(*document, 0, options,
+		[](int, int, const std::string&) { return false; }, nullptr).Code(),
+		kStatusCancelled);
+	CHECK(OcrWords(*document, 0) == found);
+	CHECK_EQ(ContentStreams(*document, 0).size(), streams.size());
+	CHECK(document->PageRevision(0) > revision);
 }

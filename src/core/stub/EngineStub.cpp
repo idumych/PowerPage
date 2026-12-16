@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-// A placeholder engine, so the app builds and runs before the real one
-// (MuPDF + Tesseract, src/core/engine) exists. It does not parse PDFs: it
+// A placeholder engine, so the app builds and runs without MuPDF and
+// Tesseract (the real engine is src/core/engine). It does not parse PDFs: it
 // counts "/Type /Page" objects to guess the page count, makes every page
 // A4, and renders grey "text lines" instead of the content. OCR is
 // unavailable unless POWERPAGE_STUB_OCR=1 is set, which simulates it
 // (slowly, with made-up words) so the progress and cancel UI can be tried.
-// Build with ENGINE=stub (the default until the real engine lands).
+// Build with ENGINE=stub.
 
 #include "Engine.h"
 #include "Journal.h"
@@ -162,14 +162,6 @@ Document::Path() const
 }
 
 
-std::string
-Document::Title() const
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	return fImpl->title;
-}
-
-
 bool
 Document::IsModified() const
 {
@@ -179,7 +171,7 @@ Document::IsModified() const
 
 
 Status
-Document::Save(const SaveOptions& options)
+Document::Save()
 {
 	return Status(kStatusUnsupported,
 		"The placeholder engine cannot save documents.");
@@ -187,9 +179,9 @@ Document::Save(const SaveOptions& options)
 
 
 Status
-Document::SaveAs(const std::string& path, const SaveOptions& options)
+Document::SaveAs(const std::string& path)
 {
-	return Save(options);
+	return Save();
 }
 
 
@@ -252,58 +244,6 @@ Document::SetPageRotation(int page, int degrees)
 
 
 Status
-Document::RotatePages(const std::vector<int>& pages, int delta)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	for (int page : pages) {
-		Status status = SetPageRotation(page, PageRotation(page) + delta);
-		if (!status.Ok())
-			return status;
-	}
-	return Status();
-}
-
-
-Status
-Document::MovePage(int from, int to)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	if (!fImpl->Valid(from) || !fImpl->Valid(to))
-		return Status(kStatusBadValue);
-	StubPage page = fImpl->pages[from];
-	fImpl->pages.erase(fImpl->pages.begin() + from);
-	fImpl->pages.insert(fImpl->pages.begin() + to, page);
-	fImpl->Touch(-1);
-	for (StubPage& p : fImpl->pages)
-		p.revision = fImpl->revision;
-	return Status();
-}
-
-
-Status
-Document::DeletePages(const std::vector<int>& pages)
-{
-	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
-	std::vector<bool> remove(fImpl->pages.size(), false);
-	for (int page : pages) {
-		if (!fImpl->Valid(page))
-			return Status(kStatusBadValue);
-		remove[page] = true;
-	}
-	std::vector<StubPage> kept;
-	for (size_t i = 0; i < fImpl->pages.size(); i++) {
-		if (!remove[i])
-			kept.push_back(fImpl->pages[i]);
-	}
-	if (kept.empty())
-		return Status(kStatusBadValue, "A document needs at least one page.");
-	fImpl->pages = kept;
-	fImpl->Touch(-1);
-	return Status();
-}
-
-
-Status
 Document::InsertImagePage(int index, const std::string& imagePath)
 {
 	std::lock_guard<std::recursive_mutex> _(fImpl->lock);
@@ -334,7 +274,7 @@ StubPixel(float x, float y, float w, float h, int page, float skew)
 	// heading
 	if (y < margin + 24)
 		return x < w * 0.6f && y > margin + 6 ? 0xff303848 : white;
-	// page-number block, one notch per page (mod 10), shows MovePage works
+	// page-number block, one notch per page (mod 10), tells pages apart
 	if (y > h - margin - 16) {
 		float notch = (page % 10 + 1) * 14.0f;
 		return x - margin < notch && ((int)(x - margin) % 14) < 10
@@ -399,18 +339,6 @@ Document::RenderPage(int page, float scale, Bitmap* _bitmap,
 		}
 	}
 	return Status();
-}
-
-
-Status
-Document::RenderThumbnail(int page, int maxSize, Bitmap* _bitmap) const
-{
-	SizeF size;
-	Status status = PageSize(page, &size);
-	if (!status.Ok())
-		return status;
-	float scale = maxSize / std::max(size.width, size.height);
-	return RenderPage(page, scale, _bitmap);
 }
 
 

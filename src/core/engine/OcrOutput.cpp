@@ -487,7 +487,7 @@ WriteOcrOutput(fz_context* ctx, Document::Impl& impl, int page,
 		TextFonts fonts(ctx);
 		std::vector<bool> usedSlots;
 		std::string text = VisibleText(fonts, content.words, lines, raster,
-			kColourDpi / 72, toUser, &usedSlots);
+			raster.dpi / 72, toUser, &usedSlots);
 
 		std::string before = "q\n";
 		std::string after = "Q\n";

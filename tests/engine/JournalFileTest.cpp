@@ -345,6 +345,35 @@ TEST(JournalLoadErrors)
 }
 
 
+TEST(JournalLoadHostileValues)
+{
+	(void)system("mkdir -p obj/host-work");
+	std::unique_ptr<Journal> journal;
+	// A page this tall would stall its paper ruling for ever.
+	std::ofstream(kWork + "huge.xopp") << "<xournal><page width=\"100\" "
+		"height=\"1e9\"><layer/></page></xournal>";
+	CHECK_EQ(Journal::Load(kWork + "huge.xopp", &journal).Code(),
+		kStatusFormatError);
+
+	// Not a number ends the coordinates; a device is no image to read.
+	std::ofstream(kWork + "nan.xopp") << "<xournal><page width=\"100\" "
+		"height=\"50\"><background type=\"pixmap\" domain=\"absolute\" "
+		"filename=\"/dev/zero\"/><layer><stroke tool=\"pen\" color=\"red\" "
+		"width=\"inf\" fill=\"1e30\">1 2 nan 4 5 6</stroke></layer></page>"
+		"</xournal>";
+	CHECK(Journal::Load(kWork + "nan.xopp", &journal).Ok());
+	if (!journal)
+		return;
+	CHECK_EQ(journal->Pages()[0].background.kind, kBackgroundPaper);
+	const Stroke& stroke = std::get<Stroke>(ElementAt(*journal, 0, 0, 0));
+	CHECK_EQ(stroke.points.size(), (size_t)2);
+	for (const auto& point : stroke.points)
+		CHECK(std::isfinite(point.x) && std::isfinite(point.y));
+	CHECK(std::isfinite(stroke.width));
+	CHECK_EQ(stroke.fillAlpha, 255);
+}
+
+
 // #pragma mark - Writing
 
 
@@ -405,6 +434,19 @@ TEST(JournalRoundTrip)
 }
 
 
+TEST(JournalSaveKeepsPermissions)
+{
+	(void)system("mkdir -p obj/host-work");
+	Journal journal;
+	std::string path = kWork + "private.xopp";
+	CHECK(journal.Save(path).Ok());
+	chmod(path.c_str(), 0600);
+	CHECK(journal.Save(path).Ok());
+	struct stat st;
+	CHECK(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+}
+
+
 TEST(JournalSaveKeepsPdfChanges)
 {
 	std::string pdfPath = fixtures::Copy("text.pdf", "changed-bg.pdf");
@@ -416,18 +458,31 @@ TEST(JournalSaveKeepsPdfChanges)
 	if (!journal)
 		return;
 	SizeF size = journal->Pages()[0].size;
+	std::string original = ReadFile(pdfPath);
 	CHECK(journal->RotatePage(0, 90).Ok());
 	CHECK(pdf->IsModified());
 	std::string path = kWork + "changed.xopp";
+	std::string saved = kWork + "changed.bg.pdf";
+	remove(saved.c_str());
 	CHECK(journal->Save(path).Ok());
 	CHECK(!pdf->IsModified());
-	CHECK_EQ(pdf->Path(), pdfPath);
+	// Next to the journal, not over the original.
+	CHECK_EQ(pdf->Path(), saved);
+	CHECK(ReadFile(pdfPath) == original);
+
+	// Changed again: saved over its own copy.
+	CHECK(journal->RotatePage(1, 180).Ok());
+	CHECK(journal->Save(path).Ok());
+	CHECK_EQ(pdf->Path(), saved);
+	CHECK(ReadFile(pdfPath) == original);
 
 	auto loaded = LoadJournal(path);
 	CHECK(loaded && loaded->Pdf());
 	if (!loaded || !loaded->Pdf())
 		return;
+	CHECK(loaded->Pdf()->Path().find("/changed.bg.pdf") != std::string::npos);
 	CHECK_EQ(loaded->Pdf()->PageRotation(0), 90);
+	CHECK_EQ(loaded->Pdf()->PageRotation(1), 180);
 	CHECK(Near(loaded->Pages()[0].size.width, size.height));
 
 	// A PDF from no file is saved next to the journal.

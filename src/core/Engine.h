@@ -167,16 +167,6 @@ struct RenderOptions {
 	const volatile bool* cancel = nullptr;
 };
 
-struct SaveOptions {
-	// Write only the changes after the original bytes (fast, keeps
-	// signatures valid). Ignored for a new document or a Save As to
-	// another file when the engine can't do it there.
-	bool incremental = false;
-	// Drop unused objects and compress streams (smaller file).
-	bool garbageCollect = true;
-};
-
-
 // #pragma mark - Document
 
 
@@ -198,15 +188,12 @@ public:
 
 	// The file it was opened from or last saved to; empty for a new one.
 			std::string			Path() const;
-			std::string			Title() const;	// metadata, may be empty
 			bool				IsModified() const;
 
-			Status				Save(const SaveOptions& options
-									= SaveOptions());
+	// Rewrites the whole file, unused objects dropped, streams compressed.
+			Status				Save();
 			// Writes to another file; afterwards Path() is that file.
-			Status				SaveAs(const std::string& path,
-									const SaveOptions& options
-										= SaveOptions());
+			Status				SaveAs(const std::string& path);
 
 	// Increases on any change to the document; PageRevision() on a change
 	// to that page (rotation, straightening, OCR text, its image).
@@ -222,13 +209,7 @@ public:
 			int					PageRotation(int page) const;
 	// Sets it absolutely (any multiple of 90; normalised to 0..270).
 			Status				SetPageRotation(int page, int degrees);
-	// Adds delta (a multiple of 90) to each page's rotation.
-			Status				RotatePages(const std::vector<int>& pages,
-									int delta);
 
-	// Moves one page so that it ends up at index "to".
-			Status				MovePage(int from, int to);
-			Status				DeletePages(const std::vector<int>& pages);
 	// A new, unsaved document with copies of these pages of source, in
 	// this order ("Create a new document" in the OCR dialog).
 	static	Status				CreateFromPages(const Document& source,
@@ -247,9 +228,6 @@ public:
 									Bitmap* _bitmap,
 									const RenderOptions& options
 										= RenderOptions()) const;
-	// The whole page fitted inside maxSize x maxSize pixels.
-			Status				RenderThumbnail(int page, int maxSize,
-									Bitmap* _bitmap) const;
 
 	// Structure and text
 
@@ -375,7 +353,7 @@ Status DetectSkew(const Document& document, int page, SkewResult* _result);
 // Rotates the page's content by degrees (clockwise) about the page centre,
 // keeping the page size; corners the content leaves become white. Meant for
 // scanned pages (a page that is one image); on other pages the content is
-// transformed as is. A multiple of 90 should use RotatePages() instead.
+// transformed as is. A multiple of 90 should use SetPageRotation() instead.
 Status StraightenPage(Document& document, int page, float degrees);
 
 struct AutoStraightenOptions {

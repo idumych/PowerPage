@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
 
 extern "C" {
 #include <mupdf/fitz.h>
@@ -141,8 +142,6 @@ struct Document::Impl {
 	pdf_document*				pdf = nullptr;
 	std::string					path;
 	std::string					password;
-	bool						fromFile = false;	// path holds its bytes
-	bool						incrementalOk = true;
 	bool						modified = false;
 	uint64_t					revision = 1;
 	std::vector<uint64_t>		pageRevisions;
@@ -174,6 +173,7 @@ struct Raster {
 	int width = 0;
 	int height = 0;
 	int channels = 1;				// 1 = grey, 3 = RGB
+	float dpi = 0;					// what RenderRaster() rendered at
 	std::vector<uint8_t> data;		// rows top to bottom, no padding
 
 	uint8_t* Row(int y) { return data.data() + (size_t)y * width * channels; }
@@ -181,7 +181,8 @@ struct Raster {
 		{ return data.data() + (size_t)y * width * channels; }
 };
 
-// Renders a page (as displayed) at dpi into a grey or RGB raster.
+// Renders a page (as displayed) at dpi into a grey or RGB raster; at a
+// lower one (raster.dpi) if that would take over 1 << 28 pixels.
 Raster RenderRaster(fz_context* ctx, const Document::Impl& impl, int page,
 	float dpi, bool grey);
 // What RenderRaster() can leave out, for recognition (OcrOptions' ignore
@@ -332,6 +333,20 @@ pdf_obj* AddContentStream(fz_context* ctx, pdf_document* pdf, pdf_obj* page,
 
 
 // #pragma mark - Small helpers
+
+
+// A regular file: not a folder, a device or a FIFO, which would be read
+// forever.
+inline bool
+FileExists(const std::string& path)
+{
+	struct stat st;
+	return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
+// Renames a freshly written temporary file over path, synced first and with
+// the old file's permissions; removes the temporary if that fails.
+bool ReplaceFile(const std::string& temporary, const std::string& path);
 
 
 inline RectF
