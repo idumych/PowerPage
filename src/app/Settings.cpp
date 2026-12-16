@@ -11,6 +11,8 @@
 #include <Locker.h>
 #include <Path.h>
 
+#include <algorithm>
+
 #include "Constants.h"
 #include "Engine.h"
 #include "JournalView.h"
@@ -147,6 +149,8 @@ Settings::Load()
 	archive.FindInt32("eraser mode", &EraserMode);
 	archive.FindString("font", &Font);
 	archive.FindFloat("font size", &FontSize);
+	SidePaneWidth = std::max(100.0f, std::min(600.0f, SidePaneWidth));
+	FontSize = std::max(2.0f, std::min(400.0f, FontSize));
 	// a tool this version doesn't have
 	if (Tool < kToolPen || Tool > kToolStraighten)
 		Tool = kToolPen;

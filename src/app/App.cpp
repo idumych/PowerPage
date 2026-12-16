@@ -11,6 +11,9 @@
 #include <FilePanel.h>
 #include <Mime.h>
 #include <Path.h>
+#include <Screen.h>
+
+#include <algorithm>
 
 #if __has_include(<AboutWindow.h>)
 #	include <AboutWindow.h>
@@ -65,7 +68,6 @@ InstallFileTypes()
 App::App()
 	:
 	BApplication(kAppSignature),
-	fWindow(NULL),
 	fOpenPanel(NULL)
 {
 	Settings& settings = Settings::Get();
@@ -74,7 +76,18 @@ App::App()
 	BRect frame = settings.WindowFrame;
 	settings.Unlock();
 	InstallFileTypes();
-	fWindow = new MainWindow(frame);
+
+	// saved on a larger screen, or one no longer there
+	BRect screen = BScreen().Frame();
+	frame.right = frame.left + std::min(frame.Width(), screen.Width() - 20);
+	frame.bottom = frame.top + std::min(frame.Height(), screen.Height() - 40);
+	if (!frame.Intersects(screen.InsetByCopy(40, 40)))
+		frame.OffsetTo(screen.left + 40, screen.top + 40);
+
+	MainWindow* window = new MainWindow(frame);
+	// a messenger: posting to a window that has quit is safe
+	fWindow = BMessenger(window);
+	window->Show();
 }
 
 
@@ -87,9 +100,8 @@ App::~App()
 void
 App::ReadyToRun()
 {
-	fWindow->Show();
 	// after the documents given on the command line or by Tracker
-	fWindow->PostMessage(kMsgNewAtStart);
+	fWindow.SendMessage(kMsgNewAtStart);
 }
 
 
@@ -97,7 +109,7 @@ void
 App::RefsReceived(BMessage* message)
 {
 	// the main window opens each in a tab
-	fWindow->PostMessage(message);
+	fWindow.SendMessage(message);
 }
 
 

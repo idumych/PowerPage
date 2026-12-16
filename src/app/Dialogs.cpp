@@ -218,21 +218,12 @@ PagesDialog::PagesDialog(BWindow* parent, mode mode, int32 currentPage,
 		options->AddView(fOnlyScans);
 	}
 
-	BButton* cancel = new BButton("cancel", B_TRANSLATE("Cancel"),
-		new BMessage(B_QUIT_REQUESTED));
-	BButton* ok = new BButton("ok", action, new BMessage(kMsgOk));
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
 		.SetInsets(B_USE_WINDOW_SPACING)
 		.Add(optionsView)
 		.Add(fRange->Box())
-		.AddGroup(B_HORIZONTAL)
-			.AddGlue()
-			.Add(cancel)
-			.Add(ok)
-		.End();
-	ok->MakeDefault(true);
-	AddToSubset(parent);
-	CenterIn(parent->Frame());
+		.Add(ButtonRow(action));
+	DialogWindow(this, parent);
 }
 
 

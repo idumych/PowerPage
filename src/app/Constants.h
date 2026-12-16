@@ -23,7 +23,6 @@ enum {
 	kMsgNewAtStart			= 'NwSt',	// a blank journal if none is open
 	kMsgOpenPanel			= 'OpPn',
 	kMsgAnnotatePdf			= 'AnPd',	// an open panel for a PDF
-	kMsgOpen				= 'Open',	// "refs"
 	kMsgCloseTab			= 'ClTb',	// optional "tab" (not "index": menu items add their own)
 	kMsgSave				= 'Save',
 	kMsgSaveAs				= 'SvAs',

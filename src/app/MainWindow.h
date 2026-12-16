@@ -64,9 +64,10 @@ private:
 			void				_Select(int32 index);
 			bool				_Close(int32 index);
 			bool				_ConfirmClose(DocumentView* view);
-			void				_ShowSavePanel();
-			void				_ShowExportPanel();
-			void				_ShowImagesPanel(uint32 what);
+			DocumentView*		_PanelDocument(BMessage* message) const;
+			void				_ShowSavePanel(DocumentView* document);
+			void				_ShowExportPanel(DocumentView* document);
+			void				_ShowImagesPanel();
 			void				_HandleDrop(BMessage* message);
 			void				_SetFullscreen(bool fullscreen);
 			void				_UpdateTitle();
