@@ -286,6 +286,24 @@ JournalView::FrameResized(float width, float height)
 }
 
 
+void
+JournalView::WindowActivated(bool active)
+{
+	BView::WindowActivated(active);
+	// on Renku the editor's text vanishes while the window is inactive (a
+	// panel or dialog in front): the canvas draws it meanwhile, see _DrawPage()
+	if (fTextEditor == NULL || active != fTextEditor->IsHidden(fTextEditor))
+		return;
+	if (active)
+		fTextEditor->Show();
+	else {
+		fText.text = fTextEditor->Text();
+		fTextEditor->Hide();
+	}
+	Invalidate(fTextEditor->Frame().InsetByCopy(-4, -4));
+}
+
+
 // #pragma mark - Tools
 
 
@@ -309,9 +327,12 @@ JournalView::SetToolSettings(const ToolSettings& settings)
 		fText.font = settings.font.String();
 		fText.size = settings.fontSize;
 		fText.color = settings.color;
+		BRect old = fTextEditor->Frame();
 		fTextEditor->SetTextFont(TextFont(fText, fScale),
 			ColorFromARGB(fText.color));
 		_TextEdited();
+		// the canvas draws it while the font dialog is in front
+		Invalidate((old | fTextEditor->Frame()).InsetByCopy(-4, -4));
 	}
 	_UpdateCursor();
 }
@@ -933,6 +954,9 @@ JournalView::_DrawPage(int32 page, BRect updateRect)
 	SetDrawingMode(B_OP_COPY);
 
 	DrawPageElements(this, journalPage, fScale, origin, updateRect);
+	if (fTextEditor != NULL && fTextPage == page
+		&& fTextEditor->IsHidden(fTextEditor))
+		DrawElement(this, fText, fScale, origin);
 
 	if (fAction == kActionDraw && fActionPage == page) {
 		PushState();
