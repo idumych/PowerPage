@@ -331,7 +331,7 @@ BString
 DocumentView::Title() const
 {
 	BString title = fTitle;
-	if (fJournal->IsModified())
+	if (fJournal->IsModified() || fCanvas->HasTextChanges())
 		title.Prepend("*");
 	return title;
 }
