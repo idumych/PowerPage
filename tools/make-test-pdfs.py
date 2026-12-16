@@ -70,9 +70,11 @@ def find_font(bold=False):
              "NotoSans-Bold.ttf" if bold else "NotoSans-Regular.ttf",
              "LiberationSans-Bold.ttf" if bold else
              "LiberationSans-Regular.ttf"]
-    for root in ("/usr/share/fonts", "/boot/system/data/fonts"):
-        for dirpath, _, files in os.walk(root):
-            for name in names:
+    # By name first: os.walk's order isn't fixed, and a different font
+    # wraps the text differently (the tests' line numbers then move).
+    for name in names:
+        for root in ("/usr/share/fonts", "/boot/system/data/fonts"):
+            for dirpath, _, files in sorted(os.walk(root)):
                 if name in files:
                     return os.path.join(dirpath, name)
     return None
