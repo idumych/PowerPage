@@ -14,8 +14,16 @@ journal (`.xopp`) or export it as a PDF. PowerPage also does what it was first
 written for: it straightens crooked scans, turns upside-down pages the right
 way up and recognises their text (OCR), so scanned pages become searchable.
 
-> **Nothing is released yet.** PowerPage is being reworked from a PDF editor
-> into a note-taking app; see [Status](#status) for what works where.
+> **[Download PowerPage 0.1.0](https://github.com/idumych/PowerPage/releases/tag/v0.1.0)**
+> for Haiku R1/beta6 and Renku OS (x86_64), VitruvianOS 0.7 (amd64, arm64) and
+> Linux (x86_64, aarch64):
+>
+> - Haiku, Renku: `pkgman install ./powerpage-0.1.0-1-x86_64.hpkg`
+> - VitruvianOS: `sudo apt install ./powerpage_0.1.0-1_amd64.deb` (`_arm64.deb` on ARM)
+> - Linux (glibc 2.39+): `chmod +x PowerPage-0.1.0-x86_64.AppImage` and run it (`-aarch64` on ARM)
+>
+> A first release: see [Status](#status) for what was tested where. There is
+> no Renku OS arm64 package yet.
 
 ## Where it comes from
 
@@ -68,7 +76,8 @@ therefore distributed under the **AGPL-3.0** (see [Licence](#licence)).
 
 ## Screenshots
 
-Taken on Renku OS (nightly build00119) in a VM.
+Taken on Renku OS (nightly build00119) in a VM, and the last two on
+VitruvianOS 0.7.0 in a VM and on Linux under sway (Wayland).
 
 | | |
 |---|---|
@@ -82,11 +91,15 @@ Taken on Renku OS (nightly build00119) in a VM.
 | **Editable text and images** | **Fine page content** |
 | ![The scan straightened and recognised, with "giraffe" found in its text](docs/screenshots/renku-ocr-find.png) | ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) |
 | **Straightened, recognised, found** | **Rotating a page turns its ink too** |
+| ![VitruvianOS: a crooked scan levelled by Auto straighten, the status bar reporting 2 pages levelled and 1 turned of 4](docs/screenshots/vos-straighten.png) | ![Linux under sway: a PDF open, with its page in the sidebar](docs/screenshots/linux-wayland-pdf.png) |
+| **Auto straighten on VitruvianOS** | **A PDF on Linux (Wayland)** |
 
 ## Status
 
-Early development; nothing is released yet. The Xournal++-style rework runs on
-Renku OS; what was checked there is listed below. Everything else is written
+0.1.0 is the first release of the Xournal++-style rework. Every package was
+installed and tested on its platform: opening a PDF, OCR and Find, Auto
+straighten, drawing and saving a journal, and PDF export. Most of the rest was
+checked by hand on Renku OS, as listed below; what isn't listed is written
 but not yet tried by hand.
 
 | Part | State |
@@ -100,7 +113,7 @@ but not yet tried by hand.
 | Rotation, straightening and OCR on a journal | work on Renku: Auto straighten levelled 2 of 4 scanned pages, OCR recognised 4 pages (374 words), Find found a word in the recognised text, Rotate page turned the ink with the page |
 | Enhanced OCR dialog: page range with odd/even, automatic resolution, detect skew and rotation with or without fixing the page, ignore existing text, comments and form fields; output as searchable image, editable text and images, or fine page content; into a new document | works on Renku: each output type on a crooked scan, the crooked page left crooked and still searchable, even pages recognised into a new tab; 17 new host tests. Editable text and Fine page content checked again on Renku on a 4-page crooked scan: the visible text sits on Tesseract's baselines and every line is sized to its capitals, so lines no longer come out condensed. Visible text is Helvetica, so bold becomes regular, and each word is stretched to its scanned width, so word spacing is a little uneven |
 | Window: menus, toolbars, tabs, sidebar, status bar | works on Renku |
-| Built for V\OS (.deb) and Linux (AppImage) in CI | set up; CI not green yet, packages not yet tested |
+| Packages | `.hpkg` built in a Haiku R1/beta6 VM, `.deb` and AppImage in CI; each installed and put through the release test above on its platform |
 
 **Known limits.** OCR needs Tesseract's language files: the packages ship
 them, but a build run from its folder greys out OCR unless
@@ -131,14 +144,15 @@ The full list, with the reasons, is in `docs/ui.md`.
 
 | Platform | State |
 |---|---|
-| Renku OS (x86_64, nightly build00119) | built and run in QEMU; see Status for what was checked |
-| Haiku R1/beta6 (x86_64) | not yet tried with the rework (the PDF editor before it was) |
-| Linux (Hokku) | not yet tried with the rework; stylus pressure needs Hokku to pass it on (it doesn't yet) |
-| VitruvianOS 0.6 | a .deb set up in CI (not green yet); not yet tested |
+| Haiku R1/beta6 (x86_64) | the 0.1.0 `.hpkg`, release-tested in QEMU |
+| Renku OS (x86_64, nightly build00119) | the same `.hpkg`; built, run and checked by hand in QEMU (see Status) |
+| Renku OS (arm64) | no package yet: Renku's arm64 repository has no MuPDF or Tesseract, so they have to be cross-built and linked in first |
+| VitruvianOS 0.7 (amd64, arm64) | the 0.1.0 `.deb`s, release-tested in QEMU (arm64 emulated) |
+| Linux (Hokku; x86_64, aarch64) | the 0.1.0 AppImages, release-tested under X11 (Xvfb); started under X11 and Wayland in CI on both architectures. Stylus pressure needs Hokku to pass it on (it doesn't yet) |
 
 ## Using it
 
-Start PowerPage from the Deskbar (Applications) or with `PowerPage [file…]`;
+Start PowerPage from the Deskbar (Applications) or with `powerpage [file…]`;
 files can be journals, PDFs or images. It opens with a blank journal, as
 Xournal++ does. Shortcuts follow Xournal++'s with the command key (Alt on Haiku,
 Ctrl on Linux): ⌘⇧P pen, ⌘⇧E eraser, ⌘⇧H highlighter, ⌘⇧T text, ⌘⇧R select
