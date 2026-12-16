@@ -348,6 +348,7 @@ RecogniseContent(const Document& document, int page,
 		}
 		dpi = std::max(70, std::min(dpi, 1200));
 		raster = RenderRaster(ctx, *impl, page, (float)dpi, true, omit);
+		dpi = (int)raster.dpi;
 	}
 
 	// The rest without the lock: this is the slow part.

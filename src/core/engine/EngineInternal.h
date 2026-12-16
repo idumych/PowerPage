@@ -173,6 +173,7 @@ struct Raster {
 	int width = 0;
 	int height = 0;
 	int channels = 1;				// 1 = grey, 3 = RGB
+	float dpi = 0;					// what RenderRaster() rendered at
 	std::vector<uint8_t> data;		// rows top to bottom, no padding
 
 	uint8_t* Row(int y) { return data.data() + (size_t)y * width * channels; }
@@ -180,7 +181,8 @@ struct Raster {
 		{ return data.data() + (size_t)y * width * channels; }
 };
 
-// Renders a page (as displayed) at dpi into a grey or RGB raster.
+// Renders a page (as displayed) at dpi into a grey or RGB raster; at a
+// lower one (raster.dpi) if that would take over 1 << 28 pixels.
 Raster RenderRaster(fz_context* ctx, const Document::Impl& impl, int page,
 	float dpi, bool grey);
 // What RenderRaster() can leave out, for recognition (OcrOptions' ignore
