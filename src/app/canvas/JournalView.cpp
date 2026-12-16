@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string.h>
 
 #include "CanvasClipboard.h"
 #include "CanvasGeometry.h"
@@ -39,6 +40,7 @@
 // can't be included next to this contract's tool and zoom enums).
 static const uint32 kMsgRendered = 'PgRn';
 static const uint32 kMsgEndTextEdit = 'JnTE';	// "editor" pointer
+static const uint32 kMsgTextEdited = 'JnTX';
 
 static const char* kElementsMimeType
 	= "application/x-vnd.idumych-PowerPage-elements";
@@ -118,9 +120,32 @@ public:
 		SetWordWrap(false);
 		SetInsets(0, 0, 0, 0);
 		SetFontAndColor(&font, B_FONT_ALL, &color);
+		fFont = font;
 		SetViewColor(255, 255, 255);
 		SetLowColor(255, 255, 255);
-		MakeResizable(true);
+		_Fit();
+	}
+
+	void SetTextFont(const BFont& font, rgb_color color)
+	{
+		SetFontAndColor(&font, B_FONT_ALL, &color);
+		fFont = font;
+		_Fit();
+	}
+
+	virtual void InsertText(const char* text, int32 length, int32 offset,
+		const text_run_array* runs)
+	{
+		BTextView::InsertText(text, length, offset, runs);
+		_Fit();
+		_Edited();
+	}
+
+	virtual void DeleteText(int32 fromOffset, int32 toOffset)
+	{
+		BTextView::DeleteText(fromOffset, toOffset);
+		_Fit();
+		_Edited();
 	}
 
 	virtual void KeyDown(const char* bytes, int32 numBytes)
@@ -144,7 +169,44 @@ public:
 	}
 
 private:
+	// Sizes the box to its text before BTextView lays it out and scrolls to
+	// the caret, so nothing scrolls out of sight. MakeResizable() only
+	// resizes a container view and never the height, so it isn't used.
+	void _Fit()
+	{
+		font_height height;
+		fFont.GetHeight(&height);
+		// as BTextView spaces its lines
+		float lineHeight = ceilf(height.ascent + height.descent) + 1;
+		float width = 0;
+		int32 lines = 1;
+		const char* line = Text();
+		while (true) {
+			const char* end = strchr(line, '\n');
+			int32 length = end != NULL ? end - line : strlen(line);
+			width = std::max(width, fFont.StringWidth(line, length));
+			if (end == NULL)
+				break;
+			line = end + 1;
+			lines++;
+		}
+		// room for the caret after the last character
+		width = std::max(ceilf(width) + 2, fFont.Size());
+		ResizeTo(width, lines * lineHeight);
+		ScrollTo(B_ORIGIN);
+	}
+
+	void _Edited()
+	{
+		if (Parent() == NULL)
+			return;
+		BMessage message(kMsgTextEdited);
+		message.AddPointer("editor", this);
+		Looper()->PostMessage(&message, Parent());
+	}
+
 	BRect fLastFrame;
+	BFont fFont;
 };
 
 
@@ -177,6 +239,7 @@ JournalView::JournalView(pp::Journal* journal, Renderer* renderer)
 	fTextPage(-1),
 	fTextLayer(0),
 	fTextIndex(-1),
+	fTextChanged(false),
 	fCurrentHit(-1),
 	fPreviewPage(-1),
 	fPreviewAngle(0)
@@ -246,9 +309,9 @@ JournalView::SetToolSettings(const ToolSettings& settings)
 		fText.font = settings.font.String();
 		fText.size = settings.fontSize;
 		fText.color = settings.color;
-		BFont font = TextFont(fText, fScale);
-		rgb_color color = ColorFromARGB(fText.color);
-		fTextEditor->SetFontAndColor(&font, B_FONT_ALL, &color);
+		fTextEditor->SetTextFont(TextFont(fText, fScale),
+			ColorFromARGB(fText.color));
+		_TextEdited();
 	}
 	_UpdateCursor();
 }
@@ -1989,11 +2052,13 @@ JournalView::_EndTextEdit()
 {
 	if (fTextEditor == NULL)
 		return;
+	bool changed = HasTextChanges();
 	std::string text = fTextEditor->Text();
 	BRect frame = fTextEditor->Frame();
 	RemoveChild(fTextEditor);
 	delete fTextEditor;
 	fTextEditor = NULL;
+	fTextChanged = false;
 	Invalidate(frame.InsetByCopy(-4, -4));
 	if (!IsFocus() && Window() != NULL && Window()->IsActive())
 		MakeFocus(true);
@@ -2001,12 +2066,9 @@ JournalView::_EndTextEdit()
 	fText.text = text;
 	int32 page = fTextPage;
 	if (fTextIndex >= 0) {
-		const pp::TextElement& old = std::get<pp::TextElement>(
-			fBefore.layers[fTextLayer].elements[fTextIndex]);
-		if (old.text == fText.text && old.font == fText.font
-			&& old.size == fText.size && old.color == fText.color) {
+		if (!changed)
 			_CancelLiveEdit();
-		} else {
+		else {
 			if (!text.empty()) {
 				std::vector<pp::Element>& elements = fJournal->Pages()[page]
 					.layers[fTextLayer].elements;
@@ -2023,6 +2085,31 @@ JournalView::_EndTextEdit()
 		});
 	}
 	_InvalidatePage(page, MeasuredBounds(fText), 2);
+}
+
+
+bool
+JournalView::HasTextChanges() const
+{
+	if (fTextEditor == NULL)
+		return false;
+	if (fTextIndex < 0)
+		return fTextEditor->TextLength() > 0;
+	const pp::TextElement& old = std::get<pp::TextElement>(
+		fBefore.layers[fTextLayer].elements[fTextIndex]);
+	return old.text != fTextEditor->Text() || old.font != fText.font
+		|| old.size != fText.size || old.color != fText.color;
+}
+
+
+void
+JournalView::_TextEdited()
+{
+	if (HasTextChanges() == fTextChanged)
+		return;
+	fTextChanged = !fTextChanged;
+	// the window shows "*" from the journal's state and HasTextChanges()
+	_Notify(kMsgCanvasUndoChanged);
 }
 
 
@@ -2449,6 +2536,14 @@ JournalView::MessageReceived(BMessage* message)
 			if (message->FindPointer("editor", &editor) == B_OK
 				&& editor == fTextEditor)
 				_EndTextEdit();
+			break;
+		}
+		case kMsgTextEdited:
+		{
+			void* editor = NULL;
+			if (message->FindPointer("editor", &editor) == B_OK
+				&& editor == fTextEditor)
+				_TextEdited();
 			break;
 		}
 

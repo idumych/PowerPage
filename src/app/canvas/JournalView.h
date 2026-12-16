@@ -140,6 +140,9 @@ public:
 	// Puts an open text box on its page, before the journal is saved,
 	// closed or changed from outside the canvas.
 			void				EndTextEdit() { _EndTextEdit(); }
+	// An open text box differs from what it will put back on the page; the
+	// tab shows "*" for it too. Notified as kMsgCanvasUndoChanged.
+			bool				HasTextChanges() const;
 			pp::UndoStack&		UndoHistory();
 
 	// Find: hits from pp::Document::Search(), whose "page" is the
@@ -247,6 +250,7 @@ private:
 	// The text tool's editor
 			void				_StartTextEdit(int32 page, BPoint where);
 			void				_EndTextEdit();
+			void				_TextEdited();
 
 	// Selection
 			void				_Select(int32 page, int32 layer,
@@ -319,6 +323,7 @@ private:
 			int32				fTextPage;
 			int32				fTextLayer;
 			int32				fTextIndex;		// -1: a new text
+			bool				fTextChanged;	// last notified HasTextChanges()
 			pp::TextElement		fText;
 
 			std::vector<pp::SearchHit> fHits;
