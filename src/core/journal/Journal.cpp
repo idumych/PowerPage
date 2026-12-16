@@ -108,15 +108,6 @@ Journal::FromPdf(std::shared_ptr<Document> pdf,
 
 
 void
-Journal::SetModified(bool modified)
-{
-	fModified = modified;
-	if (modified)
-		fRevision++;
-}
-
-
-void
 Journal::SyncWithPdf()
 {
 	if (fPdf == nullptr)

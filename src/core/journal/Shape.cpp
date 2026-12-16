@@ -37,20 +37,6 @@ Distance(Vec a, Vec b)
 }
 
 
-double
-SegmentDistance(Vec p, Vec a, Vec b)
-{
-	double dx = b.x - a.x;
-	double dy = b.y - a.y;
-	double length2 = dx * dx + dy * dy;
-	double t = 0;
-	if (length2 > 0)
-		t = std::min(1.0, std::max(0.0,
-			((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
-	return std::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
-}
-
-
 // Douglas-Peucker on points[first..last]: appends the kept points after
 // first, up to and including last.
 void

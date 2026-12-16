@@ -83,12 +83,6 @@ TEST(JournalHitTest)
 	CHECK(!HitTest(stroke, {50, 3.5f}, 1));
 	CHECK(!HitTest(stroke, {104, 0}, 1));
 	CHECK(HitTest(stroke, {102.5f, 0}, 1));
-
-	ImageElement image;
-	image.rect = {10, 10, 20, 20};
-	CHECK(HitTest(image, {15, 15}, 0));
-	CHECK(HitTest(image, {21, 15}, 2));
-	CHECK(!HitTest(image, {25, 15}, 2));
 }
 
 
@@ -131,8 +125,9 @@ TEST(JournalEraseMiddle)
 		return;
 	const Stroke& left = pieces[0];
 	const Stroke& right = pieces[1];
-	CHECK(Near(left.points.front().x, 0) && Near(left.points.back().x, 45));
-	CHECK(Near(right.points.front().x, 55) && Near(right.points.back().x, 100));
+	// Cut within the radius plus half the segment's width (5 there, 6 here).
+	CHECK(Near(left.points.front().x, 0) && Near(left.points.back().x, 42.5f));
+	CHECK(Near(right.points.front().x, 58) && Near(right.points.back().x, 100));
 	CHECK_EQ(left.color, stroke.color);
 	// Per-segment widths kept: the cut segment (40..50) keeps width 5.
 	CHECK_EQ(left.widths.size() + 1, left.points.size());
@@ -153,12 +148,18 @@ TEST(JournalEraseEdges)
 	CHECK(EraseFromStroke(stroke, {50, 0}, 80).empty());
 	// One end.
 	pieces = EraseFromStroke(stroke, {100, 0}, 15);
-	CHECK(pieces.size() == 1 && Near(pieces[0].points.back().x, 85));
+	CHECK(pieces.size() == 1
+		&& Near(pieces[0].points.back().x, 85 - stroke.width / 2));
 	CHECK(pieces[0].widths.empty());
 	// A dot (both points the same).
 	Stroke dot = Line(10, 10, 10, 10, 1);
 	CHECK(EraseFromStroke(dot, {10, 11}, 2).empty());
 	CHECK_EQ(EraseFromStroke(dot, {20, 20}, 2).size(), (size_t)1);
+	// The edge of a thick stroke, where HitTest() hits it, is cut too.
+	Stroke thick = Line(0, 0, 100, 0);
+	thick.width = 10;
+	CHECK(HitTest(thick, {50, 5.5f}, 1));
+	CHECK_EQ(EraseFromStroke(thick, {50, 5.5f}, 1).size(), (size_t)2);
 }
 
 
@@ -178,11 +179,11 @@ TEST(JournalUndoStack)
 	CHECK(undo.CanUndo());
 	CHECK_EQ(undo.UndoLabel(), std::string("Undo pen stroke"));
 
-	uint64_t revision = journal.Revision();
-	std::vector<int> changed = undo.Undo(journal);
+	bool structural = true;
+	std::vector<int> changed = undo.Undo(journal, &structural);
 	CHECK(changed.size() == 1 && changed[0] == 0);
+	CHECK(!structural);
 	CHECK(journal.Pages()[0].layers[0].elements.empty());
-	CHECK(journal.Revision() > revision);
 	// back where it started, which counts as saved
 	CHECK(!journal.IsModified());
 	CHECK(undo.CanRedo());
@@ -195,7 +196,8 @@ TEST(JournalUndoStack)
 	journal.InsertPage(1, 0);
 	undo.Commit(journal);
 	CHECK_EQ(journal.Pages().size(), (size_t)2);
-	changed = undo.Undo(journal);
+	changed = undo.Undo(journal, &structural);
+	CHECK(structural);
 	CHECK_EQ(journal.Pages().size(), (size_t)1);
 	CHECK_EQ(changed.size(), (size_t)1);
 
@@ -287,6 +289,15 @@ TEST(JournalUndoSavedState)
 		undo.Undo(journal);
 		CHECK(journal.IsModified());
 	}
+
+	// A journal that starts modified (made in memory, never saved): its
+	// start is not a saved state.
+	Journal unsaved;
+	unsaved.SetModified();
+	UndoStack fresh;
+	Edit(unsaved, fresh);
+	fresh.Undo(unsaved);
+	CHECK(unsaved.IsModified());
 }
 
 
@@ -299,10 +310,8 @@ TEST(JournalPageOperations)
 	CHECK_EQ(journal.Pages().size(), (size_t)1);
 	journal.Pages()[0].size = {300, 200};
 	journal.Pages()[0].background.style = kPaperGraph;
-	uint64_t revision = journal.Revision();
 
 	journal.InsertPage(1, 0);
-	CHECK(journal.Revision() > revision);
 	CHECK(journal.IsModified());
 	CHECK_EQ(journal.Pages().size(), (size_t)2);
 	CHECK(Near(journal.Pages()[1].size.width, 300));
@@ -395,15 +404,15 @@ TEST(JournalPdfPages)
 
 	// A rotation made on the PDF directly, picked up by SyncWithPdf().
 	pdf->SetPageRotation(0, 0);
-	uint64_t revision = journal->Revision();
+	journal->SetModified(false);
 	journal->SyncWithPdf();
-	CHECK(journal->Revision() > revision);
+	CHECK(journal->IsModified());
 	CHECK(Near(journal->Pages()[0].size.width, size.width));
 	CHECK(Near(StrokeAt(journal->Pages()[0], 0).points[0].x, 10));
 	CHECK(Near(StrokeAt(journal->Pages()[0], 0).points[0].y, 20));
-	revision = journal->Revision();
+	journal->SetModified(false);
 	journal->SyncWithPdf();
-	CHECK_EQ(journal->Revision(), revision);
+	CHECK(!journal->IsModified());
 
 	// Pages like a PDF page are paper of its size.
 	journal->InsertPage(1, 0);

@@ -28,21 +28,6 @@ const float kTextLineHeight = 1.36f;
 const float kTextCharWidth = 0.55f;
 
 
-double
-SegmentDistance(PointF p, PointF a, PointF b)
-{
-	double dx = b.x - a.x;
-	double dy = b.y - a.y;
-	double length2 = dx * dx + dy * dy;
-	double t = 0;
-	if (length2 > 0) {
-		t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2;
-		t = std::min(1.0, std::max(0.0, t));
-	}
-	return std::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
-}
-
-
 RectF
 TextBounds(const TextElement& text)
 {
@@ -115,23 +100,18 @@ ElementBounds(const Element& element)
 
 
 bool
-HitTest(const Element& element, PointF point, float radius)
+HitTest(const Stroke& stroke, PointF point, float radius)
 {
-	if (const Stroke* stroke = std::get_if<Stroke>(&element)) {
-		const std::vector<PointF>& points = stroke->points;
-		if (points.size() == 1)
-			return SegmentDistance(point, points[0], points[0])
-				<= radius + stroke->width / 2;
-		for (size_t i = 0; i + 1 < points.size(); i++) {
-			if (SegmentDistance(point, points[i], points[i + 1])
-					<= radius + stroke->SegmentWidth(i) / 2)
-				return true;
-		}
-		return false;
+	const std::vector<PointF>& points = stroke.points;
+	if (points.size() == 1)
+		return SegmentDistance(point, points[0], points[0])
+			<= radius + stroke.width / 2;
+	for (size_t i = 0; i + 1 < points.size(); i++) {
+		if (SegmentDistance(point, points[i], points[i + 1])
+				<= radius + stroke.SegmentWidth(i) / 2)
+			return true;
 	}
-	RectF box = ElementBounds(element);
-	return point.x >= box.left - radius && point.x <= box.right + radius
-		&& point.y >= box.top - radius && point.y <= box.bottom + radius;
+	return false;
 }
 
 
@@ -191,8 +171,9 @@ EraseFromStroke(const Stroke& stroke, PointF center, float radius)
 		current = empty;
 	};
 
-	double r2 = (double)radius * radius;
 	for (size_t i = 0; i + 1 < points.size(); i++) {
+		// as HitTest(): the circle cuts what it touches of the line's width
+		double reach = radius + stroke.SegmentWidth(i) / 2;
 		PointF a = points[i];
 		PointF b = points[i + 1];
 		// The part of a + t (b - a), t in [0, 1], inside the circle:
@@ -203,7 +184,7 @@ EraseFromStroke(const Stroke& stroke, PointF center, float radius)
 		double fy = a.y - center.y;
 		double qa = dx * dx + dy * dy;
 		double qb = 2 * (fx * dx + fy * dy);
-		double qc = fx * fx + fy * fy - r2;
+		double qc = fx * fx + fy * fy - reach * reach;
 		double t0 = 1;
 		double t1 = 0;
 		if (qa == 0) {

@@ -21,6 +21,8 @@
 // (Engine.h) work on it unchanged; the journal follows those changes
 // through SyncWithPdf().
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -95,9 +97,22 @@ typedef std::variant<Stroke, TextElement, ImageElement> Element;
 
 // Bounding box of an element, strokes including half their width.
 RectF ElementBounds(const Element& element);
-// Is the point within radius of the element (a stroke's line, a text's or
-// image's box)?
-bool HitTest(const Element& element, PointF point, float radius);
+// Is the point within radius of the stroke's line (and its width)?
+bool HitTest(const Stroke& stroke, PointF point, float radius);
+// Distance from p to the segment ab, for PointF or any {x, y} type.
+template<typename Point>
+double
+SegmentDistance(Point p, Point a, Point b)
+{
+	double dx = b.x - a.x;
+	double dy = b.y - a.y;
+	double length2 = dx * dx + dy * dy;
+	double t = 0;
+	if (length2 > 0)
+		t = std::min(1.0, std::max(0.0,
+			((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
+	return std::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+}
 // Moves and scales an element: p' = p * scale + offset, per axis.
 // Stroke widths and text sizes scale by the mean of the two factors.
 void TransformElement(Element& element, PointF offset, PointF scale);
@@ -182,7 +197,8 @@ public:
 	// The .xopp file it was loaded from or last saved to; empty if none.
 			const std::string&	Path() const { return fPath; }
 			bool				IsModified() const { return fModified; }
-			void				SetModified(bool modified = true);
+			void				SetModified(bool modified = true)
+									{ fModified = modified; }
 
 	// The background PDF, if any. Rotation, straightening and OCR are done
 	// on it through Engine.h; call SyncWithPdf() afterwards.
@@ -204,13 +220,9 @@ public:
 	// (clockwise). For a PDF background the PDF page's /Rotate changes.
 			Status				RotatePage(int index, int degrees);
 
-	// Increases on every change made through this class or SetModified().
-			uint64_t			Revision() const { return fRevision; }
-
 private:
 			std::string			fPath;
 			bool				fModified = false;
-			uint64_t			fRevision = 0;
 			std::shared_ptr<Document> fPdf;
 			// The /Rotate of each PDF page when last synced, so that
 			// SyncWithPdf() knows which way a page turned.
@@ -253,8 +265,10 @@ public:
 			std::string			UndoLabel() const;
 			std::string			RedoLabel() const;
 	// Return the page indexes that changed (all for a structural step).
-			std::vector<int>	Undo(Journal& journal);
-			std::vector<int>	Redo(Journal& journal);
+			std::vector<int>	Undo(Journal& journal,
+									bool* _structural = nullptr);
+			std::vector<int>	Redo(Journal& journal,
+									bool* _structural = nullptr);
 	// The journal was saved here: undoing or redoing back to this step
 	// leaves it unmodified.
 			void				SetSaved();

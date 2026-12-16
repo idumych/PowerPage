@@ -232,7 +232,8 @@ private:
 			void				_ContinueStroke(BPoint where);
 			void				_FinishStroke();
 			float				_Pressure() const;
-			void				_EraseAt(pp::PointF point);
+			void				_EraseAt(pp::PointF point,
+									std::vector<pp::RectF>& bounds);
 			void				_EraseAlong(pp::PointF from, pp::PointF to);
 			void				_PlaceImage(int32 page, BPoint where);
 			void				_StartVerticalSpace(int32 page,
@@ -265,7 +266,8 @@ private:
 			void				_CommitLiveEdit(const char* label);
 			void				_CancelLiveEdit();
 			void				_AfterUndoRedo(const std::vector<int>& pages,
-									size_t pageCount);
+									bool structural);
+			bool				_PageResized(int32 page) const;
 
 			void				_Notify(uint32 what);
 			void				_NotifyChanged(int32 page);
