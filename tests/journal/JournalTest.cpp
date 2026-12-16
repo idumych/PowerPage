@@ -155,6 +155,10 @@ TEST(JournalEraseEdges)
 	Stroke dot = Line(10, 10, 10, 10, 1);
 	CHECK(EraseFromStroke(dot, {10, 11}, 2).empty());
 	CHECK_EQ(EraseFromStroke(dot, {20, 20}, 2).size(), (size_t)1);
+	Stroke click = dot;
+	click.points.resize(1);
+	CHECK(EraseFromStroke(click, {10, 11}, 2).empty());
+	CHECK_EQ(EraseFromStroke(click, {20, 20}, 2).size(), (size_t)1);
 	// The edge of a thick stroke, where HitTest() hits it, is cut too.
 	Stroke thick = Line(0, 0, 100, 0);
 	thick.width = 10;

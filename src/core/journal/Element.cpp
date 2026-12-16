@@ -148,8 +148,15 @@ std::vector<Stroke>
 EraseFromStroke(const Stroke& stroke, PointF center, float radius)
 {
 	const std::vector<PointF>& points = stroke.points;
-	if (points.size() < 2 || !(radius > 0))
+	if (points.empty() || !(radius > 0))
 		return {stroke};
+	if (points.size() == 1) {
+		// a dot (a click): gone if touched
+		if (SegmentDistance(center, points[0], points[0])
+				<= radius + stroke.SegmentWidth(0) / 2)
+			return {};
+		return {stroke};
+	}
 
 	Stroke empty = stroke;
 	empty.points.clear();
