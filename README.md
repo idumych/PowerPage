@@ -1,7 +1,7 @@
 <!-- Copyright 2026, Ian Dumych, idumych@gmail.com. SPDX-License-Identifier: MIT -->
 # PowerPage
 
-![PowerPage: notes on paper, notes on PDFs. Screenshots of notes with recognised shapes on ruled paper, a PDF annotated with a pen and a highlighter, and a crooked scan with an arrow to the same page straightened and a word found in its recognised text](docs/hero.png)
+![PowerPage: handwritten notes, searchable scans. Screenshots of notes with recognised shapes on ruled paper, a Xournal++ journal on graph paper, and an upside-down scanned page with an OCR arrow to the same page turned upright with its recognised words selected](docs/hero.png)
 
 **Handwritten notes and PDF annotation for Renku OS /
 [Haiku](https://www.haiku-os.org), VitruvianOS (V\OS, a BeOS-like OS based on
@@ -76,8 +76,10 @@ therefore distributed under the **AGPL-3.0** (see [Licence](#licence)).
 
 ## Screenshots
 
-Taken on Renku OS (nightly build00119) in a VM, and the last two on
-VitruvianOS 0.7.0 in a VM and on Linux under sway (Wayland).
+Taken on Renku OS (nightly build00119) in a VM, on VitruvianOS 0.7.0 in a VM,
+and on Linux (X11, and sway for Wayland).
+
+### Notes and PDFs
 
 | | |
 |---|---|
@@ -85,14 +87,27 @@ VitruvianOS 0.7.0 in a VM and on Linux under sway (Wayland).
 | **Notes on ruled paper, shapes recognised** | **Annotating a PDF** |
 | ![The Journal menu with the Paper background submenu: plain, ruled, staves, graph, dotted, isometric and more](docs/screenshots/renku-paper-menu.png) | ![A journal saved by Xournal++ 1.3.8 open in PowerPage: graph paper with a border, pen, highlighter and text](docs/screenshots/renku-xournalpp-file.png) |
 | **Paper backgrounds** | **A journal saved by Xournal++** |
+| ![Linux under sway: a PDF open, with its page in the sidebar](docs/screenshots/linux-wayland-pdf.png) | ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) |
+| **A PDF on Linux (Wayland)** | **Rotating a page turns its ink too** |
+
+### Scans and text recognition
+
+| | |
+|---|---|
+| ![Page 3 of a scan, upside down](docs/screenshots/linux-upside-down.png) | ![The same page turned the right way up by Auto straighten, the status bar reporting 2 pages levelled and 1 turned of 4](docs/screenshots/linux-turned-upright.png) |
+| **An upside-down scanned page…** | **…turned the right way up by Auto straighten** |
+| ![Straighten page: a bar above the page with a slider from -15 to 15 degrees, started at the detected skew of 3.5 degrees, guide lines and a live preview of the levelled page](docs/screenshots/linux-straighten-page.png) | ![VitruvianOS: a crooked scan levelled by Auto straighten, the status bar reporting 2 pages levelled and 1 turned of 4](docs/screenshots/vos-straighten.png) |
+| **Straighten page by hand, with a live preview** | **Auto straighten on VitruvianOS** |
 | ![The Recognise text (OCR) dialog over a crooked scan: pages all, current or custom with an odd/even subset, language, automatic accuracy, detect skew and rotation, ignore existing text, comments and form fields, output type Editable text and images, fix skew and rotation, create a new document](docs/screenshots/renku-ocr-dialog.png) | ![The OCR dialog's Type menu open, each output type with a line on what it does: Searchable image, Editable text and images, Fine page content](docs/screenshots/renku-ocr-types.png) |
 | **Recognising a crooked scan** | **Three kinds of output** |
+| ![The OCR dialog's Accuracy menu: Automatic, Fast (200 dpi), Normal (300 dpi), Best (400 dpi)](docs/screenshots/linux-ocr-accuracy.png) | ![The Recognising text window over the scan: Recognising page 4 of 4, a progress bar and Cancel](docs/screenshots/linux-ocr-progress.png) |
+| **Accuracy: automatic or 200–400 dpi** | **Recognising in the background, with Cancel** |
 | ![The crooked scan recognised as editable text in a new tab: the page straightened, the scanned words replaced by real text on their lines, the paper's speckles left as they were](docs/screenshots/renku-ocr-editable.png) | ![The same scan as fine page content: the recognised text set anew on clean white](docs/screenshots/renku-ocr-fine.png) |
 | **Editable text and images** | **Fine page content** |
 | ![The scan straightened and recognised, with "giraffe" found in its text](docs/screenshots/renku-ocr-find.png) | ![A page rotated clockwise, with the ink on it turned too](docs/screenshots/renku-rotate-page.png) |
 | **Straightened, recognised, found** | **Rotating a page turns its ink too** |
-| ![VitruvianOS: a crooked scan levelled by Auto straighten, the status bar reporting 2 pages levelled and 1 turned of 4](docs/screenshots/vos-straighten.png) | ![Linux under sway: a PDF open, with its page in the sidebar](docs/screenshots/linux-wayland-pdf.png) |
-| **Auto straighten on VitruvianOS** | **A PDF on Linux (Wayland)** |
+| ![Page 3 after OCR, upright, with a line of recognised words selected by Select text](docs/screenshots/linux-ocr-select-text.png) | |
+| **Recognised words can be selected and copied** | |
 
 ## Status
 

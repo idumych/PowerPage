@@ -1,12 +1,12 @@
 {
   "name": "PowerPage",
   "title": [
-    "Notes on paper,",
-    "notes on PDFs."
+    "Handwritten notes,",
+    "searchable scans."
   ],
   "subtitle": [
-    "Xournal++-style handwriting and PDF annotation,",
-    "with OCR and straightening for scans."
+    "Xournal++-style notes and PDF annotation,",
+    "with OCR that straightens scans first."
   ],
   "chips": [
     [
@@ -26,7 +26,7 @@
       "AppImage"
     ]
   ],
-  "footer": "0.1.0  ·  pen & shapes  ·  .xopp files  ·  OCR",
+  "footer": "0.1.0  \u00b7  pen & shapes  \u00b7  .xopp files  \u00b7  OCR",
   "style": "beos",
   "cards": [
     {
@@ -44,8 +44,8 @@
       "angle": -3
     },
     {
-      "path": "../screenshots/renku-annotate-pdf.png",
-      "caption": "Annotating a PDF",
+      "path": "../screenshots/renku-xournalpp-file.png",
+      "caption": "Opens Xournal++ journals",
       "crop": [
         0,
         0,
@@ -58,42 +58,42 @@
       "angle": 3
     },
     {
-      "path": "../screenshots/renku-ocr-dialog.png",
-      "caption": "A crooked scan",
+      "path": "../screenshots/linux-upside-down.png",
+      "caption": "An upside-down scan",
       "crop": [
-        645,
-        170,
-        990,
-        560
+        300,
+        330,
+        890,
+        670
       ],
-      "x": 640,
+      "x": 620,
       "y": 380,
-      "width": 200,
+      "width": 230,
       "angle": 0
     },
     {
-      "path": "../screenshots/renku-ocr-find.png",
-      "caption": "Straightened, text found",
+      "path": "../screenshots/linux-ocr-select-text.png",
+      "caption": "Turned, recognised, selectable",
       "crop": [
-        280,
-        230,
-        1000,
-        640
+        290,
+        250,
+        900,
+        575
       ],
-      "x": 1000,
+      "x": 990,
       "y": 380,
-      "width": 260,
+      "width": 270,
       "angle": 0
     }
   ],
   "arrows": [
     {
       "from": [
-        852,
+        858,
         470
       ],
       "to": [
-        992,
+        982,
         470
       ],
       "label": "OCR",
