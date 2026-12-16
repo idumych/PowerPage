@@ -106,7 +106,9 @@ but not yet tried by hand.
 them, but a build run from its folder greys out OCR unless
 `TESSDATA_PREFIX` points at a `tessdata` folder. A journal whose background PDF has moved can't be pointed at
 its new place from the app yet: put the PDF back, or next to the journal.
-Images dropped on a page are centred on the current page. Rotating,
+Saving a journal whose PDF was rotated, straightened or recognised writes
+that PDF next to the journal as `<journal>.bg.pdf`; the original stays as it
+was. Images dropped on a page are centred on the current page. Rotating,
 straightening and recognising pages clear the undo history. Password-protected
 PDFs don't open.
 

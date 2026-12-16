@@ -74,14 +74,13 @@ a `cancel` flag in `RenderOptions`.
 **Document.**
 
 - `Document::Open(path, &doc, password)`, `Document::CreateFromImages(paths, &doc)`
-- `Path()`, `Title()`, `IsModified()`, `Save(options)`, `SaveAs(path, options)`
-  (`SaveOptions`: incremental, garbage collect)
+- `Path()`, `IsModified()`, `Save()`, `SaveAs(path)` (garbage-collected and
+  compressed, written to a temporary file that replaces the old one)
 - `PageCount()`, `PageSize(page, &size)`, `PageRotation(page)`,
-  `SetPageRotation(page, degrees)`, `RotatePages(pages, delta)`
-- `MovePage(from, to)`, `DeletePages(pages)`, `InsertImagePage(index, image)`
+  `SetPageRotation(page, degrees)`, `InsertImagePage(index, image)`
 - `RenderPage(page, scale, &bitmap, options)` (scale = pixels per point;
   `RenderOptions`: extra view rotation, clip rectangle for tiles,
-  annotations, cancel flag), `RenderThumbnail(page, maxSize, &bitmap)`
+  annotations, cancel flag)
 - `GetOutline(&items)` (bookmarks tree), `GetPageText(page, &text)` (lines of
   words with boxes, `fromOcr` marking PowerPage's OCR layer),
   `PageHasText(page)`, `Search(query, options, &hits, firstPage, progress)`
