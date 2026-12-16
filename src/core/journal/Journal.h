@@ -268,8 +268,10 @@ public:
 			std::string			UndoLabel() const;
 			std::string			RedoLabel() const;
 	// Return the page indexes that changed (all for a structural step).
-			std::vector<int>	Undo(Journal& journal);
-			std::vector<int>	Redo(Journal& journal);
+			std::vector<int>	Undo(Journal& journal,
+									bool* _structural = nullptr);
+			std::vector<int>	Redo(Journal& journal,
+									bool* _structural = nullptr);
 	// The journal was saved here: undoing or redoing back to this step
 	// leaves it unmodified.
 			void				SetSaved();

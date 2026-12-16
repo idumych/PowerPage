@@ -135,22 +135,26 @@ Restore(Journal& journal, bool structural, const std::vector<int>& pages,
 
 
 std::vector<int>
-UndoStack::Undo(Journal& journal)
+UndoStack::Undo(Journal& journal, bool* _structural)
 {
 	if (!CanUndo())
 		return {};
 	const Step& step = fSteps[--fNext];
+	if (_structural != nullptr)
+		*_structural = step.structural;
 	return Restore(journal, step.structural, step.pages, step.before,
 		fNext == fSaved);
 }
 
 
 std::vector<int>
-UndoStack::Redo(Journal& journal)
+UndoStack::Redo(Journal& journal, bool* _structural)
 {
 	if (!CanRedo())
 		return {};
 	const Step& step = fSteps[fNext++];
+	if (_structural != nullptr)
+		*_structural = step.structural;
 	return Restore(journal, step.structural, step.pages, step.after,
 		fNext == fSaved);
 }

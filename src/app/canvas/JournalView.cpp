@@ -2250,8 +2250,9 @@ JournalView::Undo()
 	_EndTextEdit();
 	if (fAction != kActionNone || !fUndo.CanUndo())
 		return;
-	size_t count = fJournal->Pages().size();
-	_AfterUndoRedo(fUndo.Undo(*fJournal), count);
+	bool structural = false;
+	std::vector<int> pages = fUndo.Undo(*fJournal, &structural);
+	_AfterUndoRedo(pages, structural);
 }
 
 
@@ -2261,19 +2262,22 @@ JournalView::Redo()
 	_EndTextEdit();
 	if (fAction != kActionNone || !fUndo.CanRedo())
 		return;
-	size_t count = fJournal->Pages().size();
-	_AfterUndoRedo(fUndo.Redo(*fJournal), count);
+	bool structural = false;
+	std::vector<int> pages = fUndo.Redo(*fJournal, &structural);
+	_AfterUndoRedo(pages, structural);
 }
 
 
 void
-JournalView::_AfterUndoRedo(const std::vector<int>& pages, size_t pageCount)
+JournalView::_AfterUndoRedo(const std::vector<int>& pages, bool structural)
 {
 	fSelection.clear();
 	fSelectionPage = -1;
 	fTextSelection.clear();
 	// (UndoStack marks the journal modified, or not back at its saved state)
-	bool structural = fJournal->Pages().size() != pageCount;
+	// a page size step isn't structural, but the layout around it changes
+	for (int page : pages)
+		structural = structural || _PageResized(page);
 	if (structural) {
 		for (auto& entry : fCache)
 			delete entry.second.bitmap;
@@ -2298,6 +2302,20 @@ JournalView::_AfterUndoRedo(const std::vector<int>& pages, size_t pageCount)
 	_Notify(kMsgCanvasUndoChanged);
 	if (pageMoved)
 		_Notify(kMsgCurrentPageChanged);
+}
+
+
+// Is the page's size not what it was laid out at (or is it new)?
+bool
+JournalView::_PageResized(int32 page) const
+{
+	if (page < 0 || page >= (int32)fJournal->Pages().size())
+		return false;
+	if (page >= (int32)fFrames.size())
+		return true;
+	const pp::SizeF& size = fJournal->Pages()[page].size;
+	return fFrames[page].Width() + 1 != ceilf(size.width * fScale)
+		|| fFrames[page].Height() + 1 != ceilf(size.height * fScale);
 }
 
 
@@ -2333,7 +2351,11 @@ JournalView::JournalChanged(bool structural)
 	int32 count = (int32)fJournal->Pages().size();
 	if (fCurrentPage >= count)
 		fCurrentPage = std::max((int32)0, count - 1);
+	// a turned or resized page: where it was scrolled to may be off it now
+	bool resized = _PageResized(fCurrentPage);
 	_Layout(true);
+	if (resized)
+		GoToPage(fCurrentPage);
 	Invalidate();
 	_Notify(kMsgCurrentPageChanged);
 	_Notify(kMsgCanvasSelection);

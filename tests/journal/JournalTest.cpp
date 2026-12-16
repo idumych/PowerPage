@@ -179,11 +179,11 @@ TEST(JournalUndoStack)
 	CHECK(undo.CanUndo());
 	CHECK_EQ(undo.UndoLabel(), std::string("Undo pen stroke"));
 
-	uint64_t revision = journal.Revision();
-	std::vector<int> changed = undo.Undo(journal);
+	bool structural = true;
+	std::vector<int> changed = undo.Undo(journal, &structural);
 	CHECK(changed.size() == 1 && changed[0] == 0);
+	CHECK(!structural);
 	CHECK(journal.Pages()[0].layers[0].elements.empty());
-	CHECK(journal.Revision() > revision);
 	// back where it started, which counts as saved
 	CHECK(!journal.IsModified());
 	CHECK(undo.CanRedo());
@@ -196,7 +196,8 @@ TEST(JournalUndoStack)
 	journal.InsertPage(1, 0);
 	undo.Commit(journal);
 	CHECK_EQ(journal.Pages().size(), (size_t)2);
-	changed = undo.Undo(journal);
+	changed = undo.Undo(journal, &structural);
+	CHECK(structural);
 	CHECK_EQ(journal.Pages().size(), (size_t)1);
 	CHECK_EQ(changed.size(), (size_t)1);
 

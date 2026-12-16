@@ -266,7 +266,8 @@ private:
 			void				_CommitLiveEdit(const char* label);
 			void				_CancelLiveEdit();
 			void				_AfterUndoRedo(const std::vector<int>& pages,
-									size_t pageCount);
+									bool structural);
+			bool				_PageResized(int32 page) const;
 
 			void				_Notify(uint32 what);
 			void				_NotifyChanged(int32 page);
