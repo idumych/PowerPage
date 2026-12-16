@@ -163,6 +163,7 @@ public:
 
 	virtual	void				AttachedToWindow();
 	virtual	void				FrameResized(float width, float height);
+	virtual	void				WindowActivated(bool active);
 	virtual	void				Draw(BRect updateRect);
 	virtual	void				MouseDown(BPoint where);
 	virtual	void				MouseMoved(BPoint where, uint32 transit,
