@@ -226,7 +226,10 @@ MeasuredBounds(const pp::Element& element)
 	pp::RectF bounds;
 	bounds.left = text->origin.x;
 	bounds.top = text->origin.y;
-	bounds.right = text->origin.x + std::max(width, text->size / 2);
+	// measured unhinted at 100%: drawn hinted at other zooms, and with a
+	// glyph's overhang, the text comes out a little wider
+	bounds.right = text->origin.x + std::max(width, text->size / 2)
+		+ text->size * 0.15f;
 	bounds.bottom = text->origin.y + lines.size() * LineHeight(font);
 	return bounds;
 }
