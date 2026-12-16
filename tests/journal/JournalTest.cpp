@@ -83,12 +83,6 @@ TEST(JournalHitTest)
 	CHECK(!HitTest(stroke, {50, 3.5f}, 1));
 	CHECK(!HitTest(stroke, {104, 0}, 1));
 	CHECK(HitTest(stroke, {102.5f, 0}, 1));
-
-	ImageElement image;
-	image.rect = {10, 10, 20, 20};
-	CHECK(HitTest(image, {15, 15}, 0));
-	CHECK(HitTest(image, {21, 15}, 2));
-	CHECK(!HitTest(image, {25, 15}, 2));
 }
 
 
@@ -131,8 +125,9 @@ TEST(JournalEraseMiddle)
 		return;
 	const Stroke& left = pieces[0];
 	const Stroke& right = pieces[1];
-	CHECK(Near(left.points.front().x, 0) && Near(left.points.back().x, 45));
-	CHECK(Near(right.points.front().x, 55) && Near(right.points.back().x, 100));
+	// Cut within the radius plus half the segment's width (5 there, 6 here).
+	CHECK(Near(left.points.front().x, 0) && Near(left.points.back().x, 42.5f));
+	CHECK(Near(right.points.front().x, 58) && Near(right.points.back().x, 100));
 	CHECK_EQ(left.color, stroke.color);
 	// Per-segment widths kept: the cut segment (40..50) keeps width 5.
 	CHECK_EQ(left.widths.size() + 1, left.points.size());
@@ -153,12 +148,18 @@ TEST(JournalEraseEdges)
 	CHECK(EraseFromStroke(stroke, {50, 0}, 80).empty());
 	// One end.
 	pieces = EraseFromStroke(stroke, {100, 0}, 15);
-	CHECK(pieces.size() == 1 && Near(pieces[0].points.back().x, 85));
+	CHECK(pieces.size() == 1
+		&& Near(pieces[0].points.back().x, 85 - stroke.width / 2));
 	CHECK(pieces[0].widths.empty());
 	// A dot (both points the same).
 	Stroke dot = Line(10, 10, 10, 10, 1);
 	CHECK(EraseFromStroke(dot, {10, 11}, 2).empty());
 	CHECK_EQ(EraseFromStroke(dot, {20, 20}, 2).size(), (size_t)1);
+	// The edge of a thick stroke, where HitTest() hits it, is cut too.
+	Stroke thick = Line(0, 0, 100, 0);
+	thick.width = 10;
+	CHECK(HitTest(thick, {50, 5.5f}, 1));
+	CHECK_EQ(EraseFromStroke(thick, {50, 5.5f}, 1).size(), (size_t)2);
 }
 
 

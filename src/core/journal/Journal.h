@@ -21,6 +21,8 @@
 // (Engine.h) work on it unchanged; the journal follows those changes
 // through SyncWithPdf().
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -95,9 +97,22 @@ typedef std::variant<Stroke, TextElement, ImageElement> Element;
 
 // Bounding box of an element, strokes including half their width.
 RectF ElementBounds(const Element& element);
-// Is the point within radius of the element (a stroke's line, a text's or
-// image's box)?
-bool HitTest(const Element& element, PointF point, float radius);
+// Is the point within radius of the stroke's line (and its width)?
+bool HitTest(const Stroke& stroke, PointF point, float radius);
+// Distance from p to the segment ab, for PointF or any {x, y} type.
+template<typename Point>
+double
+SegmentDistance(Point p, Point a, Point b)
+{
+	double dx = b.x - a.x;
+	double dy = b.y - a.y;
+	double length2 = dx * dx + dy * dy;
+	double t = 0;
+	if (length2 > 0)
+		t = std::min(1.0, std::max(0.0,
+			((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
+	return std::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+}
 // Moves and scales an element: p' = p * scale + offset, per axis.
 // Stroke widths and text sizes scale by the mean of the two factors.
 void TransformElement(Element& element, PointF offset, PointF scale);

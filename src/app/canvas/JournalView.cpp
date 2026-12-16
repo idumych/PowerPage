@@ -992,7 +992,7 @@ JournalView::MouseDown(BPoint where)
 			fAction = kActionErase;
 			fActionPage = page;
 			fLastPoint = _ToPage(page, where);
-			_EraseAt(fLastPoint);
+			_EraseAlong(fLastPoint, fLastPoint);
 		}
 		eventOptions |= B_FULL_POINTER_HISTORY;
 	} else {
@@ -1403,28 +1403,39 @@ JournalView::_FinishStroke()
 
 
 void
-JournalView::_EraseAt(pp::PointF point)
+JournalView::_EraseAt(pp::PointF point, std::vector<pp::RectF>& bounds)
 {
-	pp::JournalPage& page = fJournal->Pages()[fActionPage];
 	std::vector<pp::Element>& elements
-		= page.layers[_Layer(fActionPage)].elements;
+		= fJournal->Pages()[fActionPage].layers[_Layer(fActionPage)].elements;
 	float radius = _EraserRadius();
 	bool whole = fSettings.eraserMode == kEraserDeleteStroke;
+	auto same = [](const pp::PointF& a, const pp::PointF& b) {
+		return a.x == b.x && a.y == b.y;
+	};
 	for (size_t i = elements.size(); i-- > 0;) {
-		const pp::Stroke* stroke = std::get_if<pp::Stroke>(&elements[i]);
-		if (stroke == NULL)
+		if (!Contains(bounds[i], point, radius))
 			continue;
-		pp::RectF bounds = pp::ElementBounds(elements[i]);
-		if (!Contains(bounds, point, radius)
-			|| !pp::HitTest(elements[i], point, radius))
+		const pp::Stroke& stroke = std::get<pp::Stroke>(elements[i]);
+		if (!pp::HitTest(stroke, point, radius))
 			continue;
 		std::vector<pp::Stroke> pieces;
-		if (!whole)
-			pieces = pp::EraseFromStroke(*stroke, point, radius);
-		_InvalidatePage(fActionPage, bounds, 1);
+		if (!whole) {
+			pieces = pp::EraseFromStroke(stroke, point, radius);
+			// grazed but not cut: nothing to undo
+			if (pieces.size() == 1 && std::equal(pieces[0].points.begin(),
+					pieces[0].points.end(), stroke.points.begin(),
+					stroke.points.end(), same))
+				continue;
+		}
+		_InvalidatePage(fActionPage, bounds[i], 1);
 		fEdited = true;
 		elements.erase(elements.begin() + i);
 		elements.insert(elements.begin() + i, pieces.begin(), pieces.end());
+		bounds.erase(bounds.begin() + i);
+		for (size_t k = 0; k < pieces.size(); k++) {
+			bounds.insert(bounds.begin() + i + k,
+				pp::ElementBounds(elements[i + k]));
+		}
 	}
 }
 
@@ -1432,14 +1443,31 @@ JournalView::_EraseAt(pp::PointF point)
 void
 JournalView::_EraseAlong(pp::PointF from, pp::PointF to)
 {
-	// steps of half the radius, so a quick drag doesn't skip strokes
+	const std::vector<pp::Element>& elements
+		= fJournal->Pages()[fActionPage].layers[_Layer(fActionPage)].elements;
 	float radius = _EraserRadius();
+	// each stroke's bounds once per move, and only those the eraser can
+	// reach; the rest (and non-strokes) get bounds nothing is in
+	pp::RectF sweep = {std::min(from.x, to.x) - radius,
+		std::min(from.y, to.y) - radius, std::max(from.x, to.x) + radius,
+		std::max(from.y, to.y) + radius};
+	std::vector<pp::RectF> bounds(elements.size(),
+		pp::RectF{INFINITY, INFINITY, -INFINITY, -INFINITY});
+	for (size_t i = 0; i < elements.size(); i++) {
+		if (!std::holds_alternative<pp::Stroke>(elements[i]))
+			continue;
+		pp::RectF box = pp::ElementBounds(elements[i]);
+		if (Intersects(box, sweep))
+			bounds[i] = box;
+	}
+
+	// steps of half the radius, so a quick drag doesn't skip strokes
 	float distance = hypotf(to.x - from.x, to.y - from.y);
 	int steps = std::max(1, (int)ceilf(distance / (radius / 2)));
 	for (int i = 1; i <= steps; i++) {
 		float t = (float)i / steps;
 		_EraseAt(pp::PointF{from.x + (to.x - from.x) * t,
-			from.y + (to.y - from.y) * t});
+			from.y + (to.y - from.y) * t}, bounds);
 	}
 }
 
@@ -1625,8 +1653,8 @@ JournalView::_SelectAt(int32 page, BPoint where)
 		= fJournal->Pages()[page].layers[layer].elements;
 	// the topmost one
 	for (size_t i = elements.size(); i-- > 0;) {
-		bool hit = std::holds_alternative<pp::Stroke>(elements[i])
-			? pp::HitTest(elements[i], point, radius)
+		const pp::Stroke* stroke = std::get_if<pp::Stroke>(&elements[i]);
+		bool hit = stroke != NULL ? pp::HitTest(*stroke, point, radius)
 			: Contains(MeasuredBounds(elements[i]), point, radius);
 		if (hit) {
 			_Select(page, layer, std::vector<int32>(1, (int32)i));
