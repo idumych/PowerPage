@@ -981,7 +981,13 @@ TEST(OcrLineMeasures)
 			CHECK(word.descent > 0.15f * word.capHeight);
 		} else {
 			sitting++;
-			CHECK(fabsf(word.descent) <= 1);
+			// a pixel or so at 300 dpi; older language data (Ubuntu's)
+			// puts the baseline a little lower
+			float slack = std::max(1.0f, 0.12f * word.capHeight);
+			if (fabsf(word.descent) > slack)
+				printf("      \"%s\": %.2f pt below the baseline\n",
+					word.text.c_str(), word.descent);
+			CHECK(fabsf(word.descent) <= slack);
 			if (rises) {
 				tall++;
 				CHECK(fabsf(word.capHeight - word.box.Height())
