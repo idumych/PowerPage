@@ -192,8 +192,11 @@ InitTesseract(const std::string& dir, const std::string& languages,
 	// reports as errors.
 	setMsgSeverity(L_SEVERITY_NONE);
 	TessPtr api(new tesseract::TessBaseAPI);
-	if (api->Init(dir.c_str(), languages.c_str(),
-			tesseract::OEM_LSTM_ONLY) != 0) {
+	// osd is legacy-only: asking it for LSTM prints an error before the
+	// fallback below.
+	tesseract::OcrEngineMode mode = languages == "osd"
+		? tesseract::OEM_TESSERACT_ONLY : tesseract::OEM_LSTM_ONLY;
+	if (api->Init(dir.c_str(), languages.c_str(), mode) != 0) {
 		// The models might be legacy-only (osd is); try the default mode.
 		if (api->Init(dir.c_str(), languages.c_str()) != 0)
 			return Status(kStatusOcrUnavailable, "Text recognition could not "
