@@ -970,8 +970,10 @@ TEST(OcrLineMeasures)
 		CHECK(word.capHeight > 0);
 		if (word.capHeight <= 0)
 			break;
-		// A comma's tail is too short to tell either way.
-		if (word.text.find_first_of(",;") != std::string::npos)
+		// A comma's tail is too short to tell either way, and a one-letter
+		// word's box too small (the layout takes the line's median).
+		if (word.text.find_first_of(",;") != std::string::npos
+			|| word.text.size() < 2)
 			continue;
 		bool descends = word.text.find_first_of("gjpqy()") != std::string::npos;
 		bool rises = word.text.find_first_of(
